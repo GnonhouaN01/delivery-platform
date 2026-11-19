@@ -1,0 +1,36 @@
+# Secrets and local environment configuration
+.env
+.env.*
+!.env.example
+*.local
+
+# Virtual environments
+.venv/
+venv/
+
+# Python cache and test artifacts
+__pycache__/
+*.py[cod]
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+.coverage*
+htmlcov/
+
+# Build artifacts
+build/
+dist/
+*.egg-info/
+
+# Local data and logs
+*.db
+*.sqlite
+*.sqlite3
+*.log
+logs/
+
+# Private keys and certificates
+*.key
+*.pem
+*.p12
+*.pfx
