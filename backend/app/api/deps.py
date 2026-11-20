@@ -5,6 +5,7 @@ from fastapi.security import OAuth2PasswordBearer
 from sqlalchemy.orm import Session
 
 from app.core.database import get_session
+from app.core.permissions import RoleCode
 from app.core.security import decode_access_token
 from app.models.user import User
 from app.repositories import user_repository
@@ -34,3 +35,21 @@ def get_current_user(token: TokenDep, session: SessionDep) -> User:
 
 
 CurrentUserDep = Annotated[User, Depends(get_current_user)]
+
+
+def require_roles(*allowed_roles: RoleCode):
+    """Fabrique une dépendance qui n'accepte que les rôles indiqués (403 sinon)."""
+    allowed = {role.value for role in allowed_roles}
+
+    def checker(current_user: CurrentUserDep) -> User:
+        if current_user.role.code not in allowed:
+            raise HTTPException(
+                status_code=status.HTTP_403_FORBIDDEN, detail="Not enough permissions"
+            )
+        return current_user
+
+    return checker
+
+
+require_admin = require_roles(RoleCode.ADMIN)
+AdminDep = Annotated[User, Depends(require_admin)]

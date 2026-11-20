@@ -1,0 +1,106 @@
+import pytest
+from fastapi.testclient import TestClient
+from sqlalchemy import create_engine, select, text
+from sqlalchemy.engine import make_url
+from sqlalchemy.orm import Session
+
+from app.core.config import get_settings
+from app.core.database import get_session
+from app.core.permissions import RoleCode
+from app.core.rate_limit import limiter
+from app.core.security import hash_password
+from app.main import app
+from app.models import Base, Role, User
+
+TEST_DB_NAME = "fleet_test"
+TEST_PASSWORD = "Un-Mot-De-Passe-12"
+
+# Même serveur que la base de développement, mais une autre base.
+test_engine = create_engine(make_url(get_settings().database_url).set(database=TEST_DB_NAME))
+
+
+@pytest.fixture(scope="session")
+def _prepare_database():
+    assert test_engine.url.database == TEST_DB_NAME  # garde-fou avant drop_all
+    with test_engine.begin() as connection:
+        connection.execute(text("CREATE EXTENSION IF NOT EXISTS postgis"))
+    Base.metadata.drop_all(test_engine)
+    Base.metadata.create_all(test_engine)
+    yield
+    Base.metadata.drop_all(test_engine)
+
+
+@pytest.fixture(autouse=True)
+def _disable_rate_limit(monkeypatch):
+    monkeypatch.setattr(limiter, "enabled", False)
+
+
+@pytest.fixture
+def db_session(_prepare_database):
+    with Session(test_engine) as session:
+        yield session
+    # Nettoyage : chaque test repart de tables vides.
+    with test_engine.begin() as connection:
+        for table in reversed(Base.metadata.sorted_tables):
+            connection.execute(table.delete())
+
+
+@pytest.fixture
+def client(db_session):
+    def override_get_session():
+        with Session(test_engine) as session:
+            yield session
+
+    app.dependency_overrides[get_session] = override_get_session
+    yield TestClient(app)
+    app.dependency_overrides.clear()
+
+
+def ensure_roles(session: Session) -> None:
+    existing = set(session.scalars(select(Role.code)))
+    for code in RoleCode:
+        if code.value not in existing:
+            session.add(Role(code=code.value, libelle=code.value))
+    session.commit()
+
+
+def login(client, email, password=TEST_PASSWORD):
+    return client.post("/api/v1/auth/login", data={"username": email, "password": password})
+
+
+def bearer(token):
+    return {"Authorization": f"Bearer {token}"}
+
+
+@pytest.fixture
+def create_user(db_session):
+    def _create(
+        email="driver@example.com",
+        password=TEST_PASSWORD,
+        role_code=RoleCode.DRIVER,
+        is_active=True,
+    ):
+        ensure_roles(db_session)
+        role = db_session.scalar(select(Role).where(Role.code == role_code.value))
+        user = User(
+            nom="Test User",
+            email=email,
+            password_hash=hash_password(password),
+            role_id=role.id,
+            is_active=is_active,
+        )
+        db_session.add(user)
+        db_session.commit()
+        return user
+
+    return _create
+
+
+@pytest.fixture
+def auth_headers(client):
+    def _headers(email, password=TEST_PASSWORD):
+        response = login(client, email, password)
+        assert response.status_code == 200, response.text
+        return bearer(response.json()["access_token"])
+
+    return _headers
