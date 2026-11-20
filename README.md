@@ -41,7 +41,7 @@ The platform is made of three components sharing a single versioned API (`/api/v
 
 ## Roadmap
 
-- [ ] UC-00: Backend foundation (config, DB, migrations, first test)
+- [x] UC-00: Backend foundation (config, DB, migrations, first test)
 - [ ] UC-01 → UC-08: Auth, RBAC, drivers, vehicles, customers, deliveries, assignment, mission execution
 - [ ] UC-09 → UC-14: Proofs, GPS, real-time tracking, notifications, dashboard, audit log
 - [ ] Web application (React)
