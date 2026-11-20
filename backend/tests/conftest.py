@@ -10,8 +10,8 @@ from app.core.permissions import RoleCode
 from app.core.rate_limit import limiter
 from app.core.security import hash_password
 from app.main import app
-from app.models import Base, Role, User, Driver
-from app.models.enums import DriverAvailability, DriverStatus
+from app.models import Base, Role, User, Driver, Vehicle
+from app.models.enums import DriverAvailability, DriverStatus, VehicleStatus, VehicleType
 
 TEST_DB_NAME = "fleet_test"
 TEST_PASSWORD = "Un-Mot-De-Passe-12"
@@ -124,5 +124,32 @@ def create_driver(db_session, create_user):
         db_session.add(driver)
         db_session.commit()
         return driver
+
+    return _create
+
+
+@pytest.fixture
+def create_vehicle(db_session):
+    def _create(
+        immatriculation="1234AB01",
+        marque="Toyota",
+        modele="Hilux",
+        vehicle_type=VehicleType.VAN,
+        capacity_kg=1000,
+        status=VehicleStatus.AVAILABLE,
+        is_active=True,
+    ):
+        vehicle = Vehicle(
+            immatriculation=immatriculation,
+            marque=marque,
+            modele=modele,
+            type=vehicle_type,
+            capacity_kg=capacity_kg,
+            status=status,
+            is_active=is_active,
+        )
+        db_session.add(vehicle)
+        db_session.commit()
+        return vehicle
 
     return _create

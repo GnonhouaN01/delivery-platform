@@ -6,5 +6,6 @@ from app.models.role import Role
 from app.models.user import User
 from app.models.driver import Driver
 from app.models.refresh_token import RefreshToken
+from app.models.vehicle import Vehicle
 
-__all__ = ["Base", "Role", "User","RefreshToken"]
+__all__ = ["Base", "Role", "User", "RefreshToken", "Vehicle"]
