@@ -1,25 +1,11 @@
-import re
 from datetime import datetime
 from enum import StrEnum
-from typing import Annotated, Literal
+from typing import Literal
 
-from pydantic import AfterValidator, BaseModel, ConfigDict, Field
+from pydantic import BaseModel, ConfigDict, Field
 
 from app.models.enums import DriverAvailability, DriverStatus
-
-_PHONE_PATTERN = re.compile(r"\+?\d{8,15}")
-
-
-def normalize_phone(value: str) -> str:
-    cleaned = re.sub(r"[ .\-()]", "", value)
-    if not _PHONE_PATTERN.fullmatch(cleaned):
-        raise ValueError("Invalid phone number")
-    return cleaned
-
-
-# Format international souple (8 à 15 chiffres, "+" optionnel) : le pays
-# d'exploitation n'est pas encore confirmé (annexe B du cahier des charges).
-Phone = Annotated[str, Field(max_length=30), AfterValidator(normalize_phone)]
+from app.schemas.types import Phone
 
 
 class SettableAvailability(StrEnum):

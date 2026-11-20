@@ -10,7 +10,7 @@ from app.core.permissions import RoleCode
 from app.core.rate_limit import limiter
 from app.core.security import hash_password
 from app.main import app
-from app.models import Base, Role, User, Driver, Vehicle
+from app.models import Address, Base, Customer, Driver, Role, User, Vehicle
 from app.models.enums import DriverAvailability, DriverStatus, VehicleStatus, VehicleType
 
 TEST_DB_NAME = "fleet_test"
@@ -151,5 +151,49 @@ def create_vehicle(db_session):
         db_session.add(vehicle)
         db_session.commit()
         return vehicle
+
+    return _create
+
+
+@pytest.fixture
+def manager_headers(create_user, auth_headers):
+    create_user(email="manager@example.com", role_code=RoleCode.MANAGER)
+    return auth_headers("manager@example.com")
+
+
+@pytest.fixture
+def create_customer(db_session):
+    def _create(
+        nom="Awa Traoré", telephone="+2250102030405", email=None, is_active=True
+    ):
+        customer = Customer(nom=nom, telephone=telephone, email=email, is_active=is_active)
+        db_session.add(customer)
+        db_session.commit()
+        return customer
+
+    return _create
+
+
+@pytest.fixture
+def create_address(db_session):
+    def _create(
+        customer_id=None,
+        libelle="Domicile",
+        adresse="Cocody, Riviera 2, rue des Jardins",
+        latitude=None,
+        longitude=None,
+        is_active=True,
+    ):
+        address = Address(
+            customer_id=customer_id,
+            libelle=libelle,
+            adresse=adresse,
+            latitude=latitude,
+            longitude=longitude,
+            is_active=is_active,
+        )
+        db_session.add(address)
+        db_session.commit()
+        return address
 
     return _create
