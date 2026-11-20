@@ -53,3 +53,9 @@ def require_roles(*allowed_roles: RoleCode):
 
 require_admin = require_roles(RoleCode.ADMIN)
 AdminDep = Annotated[User, Depends(require_admin)]
+
+require_staff = require_roles(RoleCode.ADMIN, RoleCode.MANAGER)
+require_driver = require_roles(RoleCode.DRIVER)
+
+StaffDep = Annotated[User, Depends(require_staff)]
+DriverUserDep = Annotated[User, Depends(require_driver)]

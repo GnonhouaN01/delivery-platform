@@ -1,6 +1,6 @@
 import pytest
 from fastapi.testclient import TestClient
-from sqlalchemy import create_engine, select, text
+from sqlalchemy import create_engine, select
 from sqlalchemy.engine import make_url
 from sqlalchemy.orm import Session
 
@@ -10,20 +10,22 @@ from app.core.permissions import RoleCode
 from app.core.rate_limit import limiter
 from app.core.security import hash_password
 from app.main import app
-from app.models import Base, Role, User
+from app.models import Base, Role, User, Driver
+from app.models.enums import DriverAvailability, DriverStatus
 
 TEST_DB_NAME = "fleet_test"
 TEST_PASSWORD = "Un-Mot-De-Passe-12"
 
 # Même serveur que la base de développement, mais une autre base.
-test_engine = create_engine(make_url(get_settings().database_url).set(database=TEST_DB_NAME))
+test_database_url = make_url(get_settings().database_url).set(database=TEST_DB_NAME)
+if test_database_url.host == "localhost":
+    test_database_url = test_database_url.set(host="127.0.0.1")
+test_engine = create_engine(test_database_url, connect_args={"connect_timeout": 5})
 
 
 @pytest.fixture(scope="session")
 def _prepare_database():
     assert test_engine.url.database == TEST_DB_NAME  # garde-fou avant drop_all
-    with test_engine.begin() as connection:
-        connection.execute(text("CREATE EXTENSION IF NOT EXISTS postgis"))
     Base.metadata.drop_all(test_engine)
     Base.metadata.create_all(test_engine)
     yield
@@ -104,3 +106,23 @@ def auth_headers(client):
         return bearer(response.json()["access_token"])
 
     return _headers
+
+
+@pytest.fixture
+def create_driver(db_session, create_user):
+    def _create(
+        email="driver@example.com",
+        telephone="+2250102030405",
+        status=DriverStatus.ACTIVE,
+        availability=DriverAvailability.AVAILABLE,
+        is_active=True,
+    ):
+        user = create_user(email=email, role_code=RoleCode.DRIVER, is_active=is_active)
+        driver = Driver(
+            user_id=user.id, telephone=telephone, status=status, availability=availability
+        )
+        db_session.add(driver)
+        db_session.commit()
+        return driver
+
+    return _create
