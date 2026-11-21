@@ -1,6 +1,8 @@
 from typing import Annotated
 
 from fastapi import APIRouter, Depends, Query, status
+from app.schemas.assignment import AssignmentListParams, AssignmentRead
+from app.services import assignment_service, driver_service
 
 from app.api.deps import DriverUserDep, SessionDep, StaffDep, require_staff
 from app.schemas.common import Page
@@ -51,3 +53,10 @@ def update_driver(
     driver_id: int, body: DriverUpdate, session: SessionDep, staff: StaffDep
 ) -> DriverRead:
     return driver_service.update_driver(session, driver_id, body, actor_id=staff.id)
+
+
+@router.get("/{driver_id}/assignments", dependencies=[Depends(require_staff)])
+def list_driver_assignments(
+    driver_id: int, params: Annotated[AssignmentListParams, Query()], session: SessionDep
+) -> Page[AssignmentRead]:
+    return assignment_service.list_for_driver(session, driver_id, params)

@@ -4,6 +4,7 @@ from app.api.v1.endpoints import (
     addresses,
     auth,
     customers,
+    deliveries,
     drivers,
     health,
     users,
@@ -18,3 +19,4 @@ api_router.include_router(drivers.router)
 api_router.include_router(vehicles.router)
 api_router.include_router(customers.router)
 api_router.include_router(addresses.router)
+api_router.include_router(deliveries.router)

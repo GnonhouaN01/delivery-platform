@@ -10,8 +10,15 @@ from app.core.permissions import RoleCode
 from app.core.rate_limit import limiter
 from app.core.security import hash_password
 from app.main import app
-from app.models import Address, Base, Customer, Driver, Role, User, Vehicle
-from app.models.enums import DriverAvailability, DriverStatus, VehicleStatus, VehicleType
+from app.models import (
+    Address, Base, Customer, Delivery, DeliveryStatusHistory,
+    Driver, Role, User, Vehicle,
+)
+from app.models.enums import (
+    DeliveryStatus, DriverAvailability, DriverStatus, VehicleStatus, VehicleType,
+)
+from datetime import UTC, datetime, timedelta
+
 
 TEST_DB_NAME = "fleet_test"
 TEST_PASSWORD = "Un-Mot-De-Passe-12"
@@ -195,5 +202,45 @@ def create_address(db_session):
         db_session.add(address)
         db_session.commit()
         return address
+
+    return _create
+
+@pytest.fixture
+def create_delivery(db_session, create_customer, create_address, create_user):
+    def _create(
+        status=DeliveryStatus.EN_ATTENTE,
+        customer=None,
+        pickup=None,
+        destination=None,
+        date_souhaitee=None,
+        consignes=None,
+    ):
+        customer = customer or create_customer()
+        pickup = pickup or create_address(libelle="Dépôt", adresse="Zone industrielle de Yopougon")
+        destination = destination or create_address(
+            customer_id=customer.id, libelle="Domicile", adresse="Cocody, Riviera 2"
+        )
+        creator = db_session.scalar(select(User).where(User.email == "seed@example.com"))
+        if creator is None:
+            creator = create_user(email="seed@example.com", role_code=RoleCode.ADMIN)
+
+        delivery = Delivery(
+            customer_id=customer.id,
+            pickup_address_id=pickup.id,
+            destination_address_id=destination.id,
+            status=status,
+            date_souhaitee=date_souhaitee or datetime.now(UTC) + timedelta(days=1),
+            consignes=consignes,
+            created_by_id=creator.id,
+        )
+        db_session.add(delivery)
+        db_session.flush()
+        db_session.add(
+            DeliveryStatusHistory(
+                delivery_id=delivery.id, old_status=None, new_status=status, changed_by_id=creator.id
+            )
+        )
+        db_session.commit()
+        return delivery
 
     return _create

@@ -26,3 +26,12 @@ class VehicleStatus(StrEnum):
     ASSIGNED = "ASSIGNED"
     MAINTENANCE = "MAINTENANCE"
     UNAVAILABLE = "UNAVAILABLE"
+
+
+class DeliveryStatus(StrEnum):
+    EN_ATTENTE = "EN_ATTENTE"
+    AFFECTEE = "AFFECTEE"
+    EN_COURS = "EN_COURS"
+    LIVREE = "LIVREE"
+    ECHEC = "ECHEC"
+    ANNULEE = "ANNULEE"
