@@ -35,3 +35,13 @@ class DeliveryStatus(StrEnum):
     LIVREE = "LIVREE"
     ECHEC = "ECHEC"
     ANNULEE = "ANNULEE"
+
+
+class ProofType(StrEnum):
+    RECIPIENT_NAME = "RECIPIENT_NAME"
+    SIGNATURE = "SIGNATURE"
+    PHOTO = "PHOTO"
+
+
+# RG-06 : la preuve de livraison est la signature OU le nom du réceptionnaire.
+COMPLETION_PROOF_TYPES = frozenset({ProofType.RECIPIENT_NAME, ProofType.SIGNATURE})

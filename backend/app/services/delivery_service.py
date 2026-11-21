@@ -8,7 +8,12 @@ from app.models.address import Address
 from app.models.customer import Customer
 from app.models.delivery import Delivery
 from app.models.enums import DeliveryStatus
-from app.repositories import address_repository, customer_repository, delivery_repository
+from app.repositories import (
+    address_repository,
+    customer_repository,
+    delivery_repository,
+    proof_repository,
+)
 from app.schemas.common import Page
 from app.schemas.delivery import (
     DeliveryCancel,
@@ -18,7 +23,7 @@ from app.schemas.delivery import (
     DeliveryStatusHistoryRead,
     DeliveryUpdate,
 )
-from app.services import delivery_workflow
+from app.schemas.proof import ProofRead
 
 # Les journaux ne contiennent que des identifiants : jamais le motif ni les consignes.
 logger = logging.getLogger(__name__)
@@ -173,3 +178,9 @@ def list_history(session: Session, delivery_id: int) -> list[DeliveryStatusHisto
     get_delivery_or_404(session, delivery_id)
     entries = delivery_repository.list_history(session, delivery_id)
     return [DeliveryStatusHistoryRead.model_validate(entry) for entry in entries]
+
+
+def list_proofs(session: Session, delivery_id: int) -> list[ProofRead]:
+    get_delivery_or_404(session, delivery_id)
+    proofs = proof_repository.list_for_delivery(session, delivery_id)
+    return [ProofRead.model_validate(proof) for proof in proofs]

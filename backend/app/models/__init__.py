@@ -3,6 +3,7 @@ from app.models.assignment import Assignment
 from app.models.base import Base
 from app.models.customer import Customer
 from app.models.delivery import Delivery
+from app.models.delivery_proof import DeliveryProof
 from app.models.delivery_status_history import DeliveryStatusHistory
 from app.models.driver import Driver
 from app.models.refresh_token import RefreshToken
@@ -16,6 +17,7 @@ __all__ = [
     "Base",
     "Customer",
     "Delivery",
+    "DeliveryProof",
     "DeliveryStatusHistory",
     "Driver",
     "RefreshToken",

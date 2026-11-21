@@ -9,6 +9,7 @@ from app.api.v1.endpoints import (
     health,
     users,
     vehicles,
+    missions,
 )
 
 api_router = APIRouter()
@@ -20,3 +21,4 @@ api_router.include_router(vehicles.router)
 api_router.include_router(customers.router)
 api_router.include_router(addresses.router)
 api_router.include_router(deliveries.router)
+api_router.include_router(missions.router)

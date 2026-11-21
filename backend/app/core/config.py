@@ -15,6 +15,8 @@ class Settings(BaseSettings):
     login_rate_limit: str = "5/minute"
     rate_limit_enabled: bool = True
 
+    proof_required: bool = True
+
     model_config = SettingsConfigDict(env_file=".env")
 
 @lru_cache

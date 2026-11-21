@@ -1,7 +1,7 @@
 from typing import Annotated
 
 from fastapi import APIRouter, Depends, Query, status
-
+from app.schemas.proof import ProofRead
 from app.api.deps import SessionDep, StaffDep, require_staff
 from app.schemas.common import Page
 from app.schemas.delivery import (
@@ -75,3 +75,8 @@ def unassign_delivery(
 ) -> DeliveryRead:
     motif = body.motif if body else None
     return assignment_service.unassign(session, delivery_id, actor_id=staff.id, motif=motif)
+
+
+@router.get("/{delivery_id}/proofs", dependencies=[Depends(require_staff)])
+def list_delivery_proofs(delivery_id: int, session: SessionDep) -> list[ProofRead]:
+    return delivery_service.list_proofs(session, delivery_id)

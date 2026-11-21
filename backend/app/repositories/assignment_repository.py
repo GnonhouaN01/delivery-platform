@@ -51,3 +51,7 @@ def search(
         .offset(offset)
     ).all()
     return list(rows), total
+
+
+def mark_started(assignment: Assignment) -> None:
+    assignment.started_at = func.now()

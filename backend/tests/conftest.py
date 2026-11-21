@@ -1,6 +1,6 @@
 import pytest
 from fastapi.testclient import TestClient
-from sqlalchemy import create_engine, select
+from sqlalchemy import create_engine, select, text
 from sqlalchemy.engine import make_url
 from sqlalchemy.orm import Session
 
@@ -12,15 +12,17 @@ from app.core.security import hash_password
 from app.main import app
 from app.models import (
     Address, Base, Customer, Delivery, DeliveryStatusHistory,
-    Driver, Role, User, Vehicle,
+    Driver, Role, User, Vehicle, Assignment
 )
 from app.models.enums import (
     DeliveryStatus, DriverAvailability, DriverStatus, VehicleStatus, VehicleType,
 )
 from datetime import UTC, datetime, timedelta
+from types import SimpleNamespace
 
 
 TEST_DB_NAME = "fleet_test"
+TEST_DB_LOCK_ID = 0x4241425944454C49
 TEST_PASSWORD = "Un-Mot-De-Passe-12"
 
 # Même serveur que la base de développement, mais une autre base.
@@ -33,10 +35,28 @@ test_engine = create_engine(test_database_url, connect_args={"connect_timeout": 
 @pytest.fixture(scope="session")
 def _prepare_database():
     assert test_engine.url.database == TEST_DB_NAME  # garde-fou avant drop_all
-    Base.metadata.drop_all(test_engine)
-    Base.metadata.create_all(test_engine)
-    yield
-    Base.metadata.drop_all(test_engine)
+    lock_connection = test_engine.connect()
+    lock_acquired = False
+    try:
+        lock_connection.execute(
+            text("SELECT pg_advisory_lock(:lock_id)"), {"lock_id": TEST_DB_LOCK_ID}
+        )
+        lock_connection.commit()
+        lock_acquired = True
+
+        Base.metadata.drop_all(test_engine)
+        Base.metadata.create_all(test_engine)
+        yield
+        Base.metadata.drop_all(test_engine)
+    finally:
+        try:
+            if lock_acquired:
+                lock_connection.execute(
+                    text("SELECT pg_advisory_unlock(:lock_id)"), {"lock_id": TEST_DB_LOCK_ID}
+                )
+                lock_connection.commit()
+        finally:
+            lock_connection.close()
 
 
 @pytest.fixture(autouse=True)
@@ -242,5 +262,29 @@ def create_delivery(db_session, create_customer, create_address, create_user):
         )
         db_session.commit()
         return delivery
+
+    return _create
+
+
+@pytest.fixture
+def create_mission(db_session, create_delivery, create_driver, create_vehicle):
+    """Livraison déjà affectée : livreur BUSY, véhicule ASSIGNED, affectation active."""
+
+    def _create(driver=None, vehicle=None, status=DeliveryStatus.AFFECTEE):
+        driver = driver or create_driver(availability=DriverAvailability.BUSY)
+        vehicle = vehicle or create_vehicle(status=VehicleStatus.ASSIGNED)
+        delivery = create_delivery(status=status)
+        assignment = Assignment(
+            delivery_id=delivery.id,
+            driver_id=driver.id,
+            vehicle_id=vehicle.id,
+            assigned_by_id=delivery.created_by_id,
+            started_at=datetime.now(UTC) if status == DeliveryStatus.EN_COURS else None,
+        )
+        db_session.add(assignment)
+        db_session.commit()
+        return SimpleNamespace(
+            delivery=delivery, driver=driver, vehicle=vehicle, assignment=assignment
+        )
 
     return _create
