@@ -23,6 +23,13 @@ class Settings(BaseSettings):
     image_max_pixels: int = 25_000_000
     max_photos_per_delivery: int = 5
 
+    location_send_interval_seconds: int = 30
+    location_stale_after_seconds: int = 120
+    location_retention_days: int = 30
+    track_outside_missions: bool = False  # RG-08
+    location_future_tolerance_seconds: int = 120
+    location_mission_grace_seconds: int = 60
+
     model_config = SettingsConfigDict(env_file=".env")
 
 @lru_cache

@@ -10,6 +10,7 @@ from app.models.refresh_token import RefreshToken
 from app.models.role import Role
 from app.models.user import User
 from app.models.vehicle import Vehicle
+from app.models.gps_location import GPSLocation
 
 __all__ = [
     "Address",

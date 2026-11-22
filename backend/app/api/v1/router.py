@@ -10,6 +10,8 @@ from app.api.v1.endpoints import (
     users,
     vehicles,
     missions,
+    fleet,
+    locations
 )
 
 api_router = APIRouter()
@@ -22,3 +24,5 @@ api_router.include_router(customers.router)
 api_router.include_router(addresses.router)
 api_router.include_router(deliveries.router)
 api_router.include_router(missions.router)
+api_router.include_router(locations.router)
+api_router.include_router(fleet.router)

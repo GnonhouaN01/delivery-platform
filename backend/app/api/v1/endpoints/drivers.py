@@ -3,7 +3,8 @@ from typing import Annotated
 from fastapi import APIRouter, Depends, Query, status
 from app.schemas.assignment import AssignmentListParams, AssignmentRead
 from app.services import assignment_service, driver_service
-
+from app.schemas.location import LocationHistoryParams, LocationRead
+from app.services import location_service
 from app.api.deps import DriverUserDep, SessionDep, StaffDep, require_staff
 from app.schemas.common import Page
 from app.schemas.driver import (
@@ -60,3 +61,10 @@ def list_driver_assignments(
     driver_id: int, params: Annotated[AssignmentListParams, Query()], session: SessionDep
 ) -> Page[AssignmentRead]:
     return assignment_service.list_for_driver(session, driver_id, params)
+
+
+@router.get("/{driver_id}/locations", dependencies=[Depends(require_staff)])
+def list_driver_locations(
+    driver_id: int, params: Annotated[LocationHistoryParams, Query()], session: SessionDep
+) -> Page[LocationRead]:
+    return location_service.list_driver_history(session, driver_id, params)

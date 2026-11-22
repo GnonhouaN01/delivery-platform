@@ -1,4 +1,4 @@
-from sqlalchemy import func, select
+from sqlalchemy import func, select, or_
 from sqlalchemy.orm import Session
 
 from app.models.assignment import Assignment
@@ -55,3 +55,18 @@ def search(
 
 def mark_started(assignment: Assignment) -> None:
     assignment.started_at = func.now()
+
+
+def mission_windows(session: Session, driver_id: int, *, since, until) -> list:
+    """Périodes de mission (démarrées) du livreur qui touchent l'intervalle [since, until]."""
+    stmt = (
+        select(Assignment.delivery_id, Assignment.started_at, Assignment.ended_at)
+        .where(
+            Assignment.driver_id == driver_id,
+            Assignment.started_at.is_not(None),
+            Assignment.started_at <= until,
+            or_(Assignment.ended_at.is_(None), Assignment.ended_at >= since),
+        )
+        .order_by(Assignment.started_at.desc())
+    )
+    return list(session.execute(stmt).all())

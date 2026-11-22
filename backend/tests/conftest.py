@@ -1,4 +1,5 @@
 import pytest
+import uuid
 from fastapi.testclient import TestClient
 from sqlalchemy import create_engine, select, text
 from sqlalchemy.engine import make_url
@@ -12,7 +13,7 @@ from app.core.security import hash_password
 from app.main import app
 from app.models import (
     Address, Base, Customer, Delivery, DeliveryStatusHistory,
-    Driver, Role, User, Vehicle, Assignment
+    Driver, Role, User, Vehicle, Assignment, GPSLocation
 )
 from app.models.enums import (
     DeliveryStatus, DriverAvailability, DriverStatus, VehicleStatus, VehicleType,
@@ -311,3 +312,25 @@ def create_mission(db_session, create_delivery, create_driver, create_vehicle):
 @pytest.fixture(autouse=True)
 def _isolated_storage(tmp_path, monkeypatch):
     monkeypatch.setattr(get_settings(), "storage_dir", str(tmp_path / "storage"))
+
+
+@pytest.fixture
+def create_location(db_session):
+    def _create(
+        driver, delivery=None, latitude=5.3200, longitude=-4.0100,
+        accuracy_m=10.0, recorded_at=None,
+    ):
+        location = GPSLocation(
+            driver_id=driver.id,
+            delivery_id=delivery.id if delivery else None,
+            client_event_id=uuid.uuid4(),
+            latitude=latitude,
+            longitude=longitude,
+            accuracy_m=accuracy_m,
+            recorded_at=recorded_at or datetime.now(UTC),
+        )
+        db_session.add(location)
+        db_session.commit()
+        return location
+
+    return _create
