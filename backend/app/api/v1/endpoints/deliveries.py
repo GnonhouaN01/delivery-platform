@@ -12,6 +12,8 @@ from app.schemas.delivery import (
     DeliveryStatusHistoryRead,
     DeliveryUpdate,
 )
+from fastapi.responses import FileResponse
+from app.api.responses import private_file_response
 from app.services import delivery_service
 from app.schemas.assignment import AssignRequest
 from app.schemas.delivery import DeliveryUnassign   # à ajouter à l'import existant de app.schemas.delivery
@@ -80,3 +82,11 @@ def unassign_delivery(
 @router.get("/{delivery_id}/proofs", dependencies=[Depends(require_staff)])
 def list_delivery_proofs(delivery_id: int, session: SessionDep) -> list[ProofRead]:
     return delivery_service.list_proofs(session, delivery_id)
+
+
+@router.get("/{delivery_id}/proofs/{proof_id}/file", dependencies=[Depends(require_staff)])
+def download_delivery_proof_file(
+    delivery_id: int, proof_id: int, session: SessionDep
+) -> FileResponse:
+    path, content_type = delivery_service.get_proof_file(session, delivery_id, proof_id)
+    return private_file_response(path, content_type)

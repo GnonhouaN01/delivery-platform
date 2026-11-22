@@ -274,12 +274,30 @@ def create_mission(db_session, create_delivery, create_driver, create_vehicle):
         driver = driver or create_driver(availability=DriverAvailability.BUSY)
         vehicle = vehicle or create_vehicle(status=VehicleStatus.ASSIGNED)
         delivery = create_delivery(status=status)
+        now = datetime.now(UTC)
+        active_assignments = db_session.scalars(
+            select(Assignment).where(
+                Assignment.ended_at.is_(None),
+                (Assignment.driver_id == driver.id) | (Assignment.vehicle_id == vehicle.id),
+            )
+        ).all()
+        for active_assignment in active_assignments:
+            active_assignment.ended_at = now
         assignment = Assignment(
             delivery_id=delivery.id,
             driver_id=driver.id,
             vehicle_id=vehicle.id,
             assigned_by_id=delivery.created_by_id,
-            started_at=datetime.now(UTC) if status == DeliveryStatus.EN_COURS else None,
+            started_at=now if status in (
+                DeliveryStatus.EN_COURS,
+                DeliveryStatus.LIVREE,
+                DeliveryStatus.ECHEC,
+            ) else None,
+            ended_at=now if status in (
+                DeliveryStatus.LIVREE,
+                DeliveryStatus.ECHEC,
+                DeliveryStatus.ANNULEE,
+            ) else None,
         )
         db_session.add(assignment)
         db_session.commit()
@@ -288,3 +306,8 @@ def create_mission(db_session, create_delivery, create_driver, create_vehicle):
         )
 
     return _create
+
+
+@pytest.fixture(autouse=True)
+def _isolated_storage(tmp_path, monkeypatch):
+    monkeypatch.setattr(get_settings(), "storage_dir", str(tmp_path / "storage"))

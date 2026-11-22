@@ -17,6 +17,12 @@ class Settings(BaseSettings):
 
     proof_required: bool = True
 
+    storage_dir: str = "storage"
+    signature_max_bytes: int = 512_000
+    photo_max_bytes: int = 5_000_000
+    image_max_pixels: int = 25_000_000
+    max_photos_per_delivery: int = 5
+
     model_config = SettingsConfigDict(env_file=".env")
 
 @lru_cache

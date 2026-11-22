@@ -12,15 +12,36 @@ def create(
     proof_type: ProofType,
     recipient_name: str | None,
     created_by_id: int,
+    file_key: str | None = None,
+    content_type: str | None = None,
+    size_bytes: int | None = None,
 ) -> DeliveryProof:
     proof = DeliveryProof(
         delivery_id=delivery_id,
         type=proof_type,
         recipient_name=recipient_name,
         created_by_id=created_by_id,
+        file_key=file_key,
+        content_type=content_type,
+        size_bytes=size_bytes,
     )
     session.add(proof)
     return proof
+
+
+def get_by_id(session: Session, proof_id: int) -> DeliveryProof | None:
+    return session.get(DeliveryProof, proof_id)
+
+
+def count_by_type(session: Session, delivery_id: int, proof_type: ProofType) -> int:
+    return (
+        session.scalar(
+            select(func.count())
+            .select_from(DeliveryProof)
+            .where(DeliveryProof.delivery_id == delivery_id, DeliveryProof.type == proof_type)
+        )
+        or 0
+    )
 
 
 def list_for_delivery(session: Session, delivery_id: int) -> list[DeliveryProof]:

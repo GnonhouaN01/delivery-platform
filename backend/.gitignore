@@ -28,6 +28,7 @@ dist/
 *.sqlite3
 *.log
 logs/
+storage/
 
 # Private keys and certificates
 *.key

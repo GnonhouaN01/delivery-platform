@@ -25,5 +25,9 @@ class ProofRead(BaseModel):
     delivery_id: int
     type: ProofType
     recipient_name: str | None
+    content_type: str | None
+    size_bytes: int | None
+    has_file: bool
     created_by_id: int
     created_at: datetime
+    

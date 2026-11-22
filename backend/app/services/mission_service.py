@@ -2,7 +2,7 @@ import logging
 
 from fastapi import HTTPException, status
 from sqlalchemy.orm import Session
-
+from pathlib import Path
 from app.core.config import get_settings
 from app.models.assignment import Assignment
 from app.models.delivery import Delivery
@@ -23,6 +23,12 @@ from app.schemas.mission import (
 )
 from app.schemas.proof import ProofCreate
 from app.services import assignment_service, delivery_workflow, driver_service
+from typing import BinaryIO
+
+from app.integrations import storage
+from app.services import proof_files   # à ajouter à l'import existant de app.services
+from app.utils import images
+
 
 # Les journaux ne contiennent que des identifiants : jamais le nom du réceptionnaire.
 logger = logging.getLogger(__name__)
@@ -203,3 +209,93 @@ def list_my_proofs(session: Session, user: User, delivery_id: int) -> list[Deliv
     driver = driver_service.get_my_driver(session, user)
     delivery = _load_own_delivery(session, driver, delivery_id)
     return proof_repository.list_for_delivery(session, delivery.id)
+
+
+_ALLOWED_FORMATS = {
+    ProofType.SIGNATURE: frozenset({"PNG"}),  # la signature est une image PNG
+    ProofType.PHOTO: frozenset({"PNG", "JPEG"}),
+}
+
+
+def add_file_proof(
+    session: Session, user: User, delivery_id: int, proof_type: ProofType, stream: BinaryIO
+) -> DeliveryProof:
+    if proof_type not in _ALLOWED_FORMATS:
+        raise HTTPException(
+            status_code=status.HTTP_422_UNPROCESSABLE_CONTENT, detail="Unsupported proof type"
+        )
+    settings = get_settings()
+    driver = driver_service.get_my_driver(session, user)
+    lock_row(session, Delivery, delivery_id)
+    delivery = _load_own_delivery(session, driver, delivery_id)  # RG-10
+    if delivery.status != DeliveryStatus.EN_COURS:
+        raise _conflict("Proofs can only be added while the mission is in progress")
+
+    # Quotas : ils protègent la capacité de stockage.
+    is_signature = proof_type == ProofType.SIGNATURE
+    quota = 1 if is_signature else settings.max_photos_per_delivery
+    if proof_repository.count_by_type(session, delivery.id, proof_type) >= quota:
+        raise _conflict(f"The maximum number of {proof_type.value} proofs is reached")
+
+    # Taille : on lit au plus limite + 1 octet pour détecter un dépassement.
+    max_bytes = settings.signature_max_bytes if is_signature else settings.photo_max_bytes
+    data = stream.read(max_bytes + 1)
+    if len(data) > max_bytes:
+        raise HTTPException(
+            status_code=status.HTTP_413_CONTENT_TOO_LARGE, detail="File too large"
+        )
+
+    try:
+        clean = images.sanitize_image(
+            data,
+            allowed_formats=_ALLOWED_FORMATS[proof_type],
+            max_pixels=settings.image_max_pixels,
+        )
+    except images.ImageTooLargeError:
+        logger.warning(
+            "proof_rejected reason=dimensions user_id=%s delivery_id=%s type=%s",
+            user.id, delivery_id, proof_type.value,
+        )
+        raise HTTPException(
+            status_code=status.HTTP_413_CONTENT_TOO_LARGE, detail="Image dimensions are too large"
+        )
+    except images.InvalidImageError:
+        logger.warning(
+            "proof_rejected reason=invalid_image user_id=%s delivery_id=%s type=%s",
+            user.id, delivery_id, proof_type.value,
+        )
+        raise HTTPException(
+            status_code=status.HTTP_415_UNSUPPORTED_MEDIA_TYPE,
+            detail="Unsupported or invalid image",
+        )
+
+    key = storage.save(clean.data, clean.extension)
+    try:
+        proof = proof_repository.create(
+            session,
+            delivery_id=delivery.id,
+            proof_type=proof_type,
+            recipient_name=None,
+            created_by_id=user.id,
+            file_key=key,
+            content_type=clean.content_type,
+            size_bytes=len(clean.data),
+        )
+        session.commit()
+    except Exception:
+        session.rollback()
+        storage.delete(key)  # pas de fichier orphelin si la base échoue
+        raise
+    session.refresh(proof)
+    logger.info(
+        "proof_file_added user_id=%s delivery_id=%s type=%s", user.id, delivery_id, proof_type.value
+    )
+    return proof
+
+
+def get_own_proof_file(
+    session: Session, user: User, delivery_id: int, proof_id: int
+) -> tuple[Path, str]:
+    driver = driver_service.get_my_driver(session, user)
+    delivery = _load_own_delivery(session, driver, delivery_id)  # RG-10
+    return proof_files.resolve_proof_file(session, delivery.id, proof_id)

@@ -1,5 +1,6 @@
 import logging
-
+from pathlib import Path
+from app.services import proof_files
 from fastapi import HTTPException, status
 from sqlalchemy.orm import Session
 from app.repositories.locks import lock_row
@@ -184,3 +185,8 @@ def list_proofs(session: Session, delivery_id: int) -> list[ProofRead]:
     get_delivery_or_404(session, delivery_id)
     proofs = proof_repository.list_for_delivery(session, delivery_id)
     return [ProofRead.model_validate(proof) for proof in proofs]
+
+
+def get_proof_file(session: Session, delivery_id: int, proof_id: int) -> tuple[Path, str]:
+    get_delivery_or_404(session, delivery_id)
+    return proof_files.resolve_proof_file(session, delivery_id, proof_id)

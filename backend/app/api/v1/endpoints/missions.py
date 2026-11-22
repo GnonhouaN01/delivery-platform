@@ -1,8 +1,11 @@
-from typing import Annotated
+from typing import Annotated, Literal
 
-from fastapi import APIRouter, Query, status
+from fastapi import APIRouter, File, Form, Query, UploadFile, status
+from fastapi.responses import FileResponse
 
 from app.api.deps import DriverUserDep, SessionDep
+from app.api.responses import private_file_response
+from app.models.enums import ProofType
 from app.schemas.common import Page
 from app.schemas.mission import MissionFail, MissionListParams, MissionRead
 from app.schemas.proof import ProofCreate, ProofRead
@@ -54,3 +57,25 @@ def list_my_proofs(
     delivery_id: int, session: SessionDep, user: DriverUserDep
 ) -> list[ProofRead]:
     return mission_service.list_my_proofs(session, user, delivery_id)
+
+
+@router.post("/{delivery_id}/proofs/upload", status_code=status.HTTP_201_CREATED)
+def upload_proof(
+    delivery_id: int,
+    proof_type: Annotated[Literal["SIGNATURE", "PHOTO"], Form(alias="type")],
+    file: Annotated[UploadFile, File()],
+    session: SessionDep,
+    user: DriverUserDep,
+) -> ProofRead:
+    # Fonction synchrone : on lit le fichier brut (bloquant) avec file.file.
+    return mission_service.add_file_proof(
+        session, user, delivery_id, ProofType(proof_type), file.file
+    )
+
+
+@router.get("/{delivery_id}/proofs/{proof_id}/file")
+def download_proof_file(
+    delivery_id: int, proof_id: int, session: SessionDep, user: DriverUserDep
+) -> FileResponse:
+    path, content_type = mission_service.get_own_proof_file(session, user, delivery_id, proof_id)
+    return private_file_response(path, content_type)
