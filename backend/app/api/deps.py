@@ -3,11 +3,12 @@ from typing import Annotated
 from fastapi import Depends, HTTPException, status
 from fastapi.security import OAuth2PasswordBearer
 from sqlalchemy.orm import Session
-
+from collections.abc import Callable
 from app.core.database import get_session
 from app.core.permissions import RoleCode
 from app.core.security import decode_access_token
 from app.models.user import User
+from app.core.database import engine, get_session
 from app.repositories import user_repository
 
 SessionDep = Annotated[Session, Depends(get_session)]
@@ -50,6 +51,13 @@ def require_roles(*allowed_roles: RoleCode):
 
     return checker
 
+
+def get_session_factory() -> Callable[[], Session]:
+    """Fabrique de sessions courtes, pour les connexions longues (WebSocket)."""
+    return lambda: Session(engine)
+
+
+SessionFactoryDep = Annotated[Callable[[], Session], Depends(get_session_factory)]
 
 require_admin = require_roles(RoleCode.ADMIN)
 AdminDep = Annotated[User, Depends(require_admin)]

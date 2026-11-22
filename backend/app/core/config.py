@@ -30,6 +30,14 @@ class Settings(BaseSettings):
     location_future_tolerance_seconds: int = 120
     location_mission_grace_seconds: int = 60
 
+    ws_ticket_ttl_seconds: int = 30
+    ws_max_connections: int = 100
+    ws_max_connections_per_user: int = 5
+    ws_max_connection_seconds: int = 1800
+    ws_revalidate_seconds: int = 60
+    # En production : WEBSOCKET_ALLOWED_ORIGINS=["https://ton-application-web"]
+    websocket_allowed_origins: list[str] = []
+
     model_config = SettingsConfigDict(env_file=".env")
 
 @lru_cache

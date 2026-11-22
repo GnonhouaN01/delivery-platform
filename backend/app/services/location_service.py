@@ -23,6 +23,10 @@ from app.schemas.location import (
 )
 from app.services import driver_service
 
+from app.repositories import delivery_repository   # à ajouter à l'import existant de app.repositories
+from app.websocket.manager import fleet_hub
+from app.websocket.messages import location_message
+
 # Les journaux ne contiennent que des nombres : jamais de coordonnées.
 logger = logging.getLogger(__name__)
 
@@ -67,6 +71,7 @@ def ingest(session: Session, user: User, points: list[LocationPoint]) -> Locatio
     settings = get_settings()
     driver = driver_service.get_my_driver(session, user)
     driver_id = driver.id
+    driver_nom = driver.user.nom
     now = datetime.now(UTC)
     future_limit = now + timedelta(seconds=settings.location_future_tolerance_seconds)
     oldest_allowed = now - timedelta(days=settings.location_retention_days)
@@ -117,11 +122,16 @@ def ingest(session: Session, user: User, points: list[LocationPoint]) -> Locatio
             )
 
     accepted = 0
+    inserted: set[uuid.UUID] = set()
     if rows:
         inserted = location_repository.insert_ignoring_duplicates(session, rows)
         accepted = len(inserted)
         duplicates += len(rows) - accepted  # déjà reçus lors d'un envoi précédent
     session.commit()
+
+    # Diffusion seulement après l'enregistrement, et seulement s'il y a des abonnés.
+    if inserted and fleet_hub.has_subscribers:
+        _publish_latest_position(session, driver_id, driver_nom, rows, inserted, now)
 
     logger.info(
         "locations_received user_id=%s accepted=%s duplicates=%s rejected=%s",
@@ -194,3 +204,39 @@ def purge_expired_locations(session: Session) -> int:
     session.commit()
     logger.info("locations_purged count=%s", deleted)
     return deleted
+
+
+def _publish_latest_position(
+    session: Session, driver_id: int, driver_nom: str, rows: list[dict], inserted: set, now: datetime
+) -> None:
+    """Diffuse la position la plus récente d'un lot, si elle est récente et liée à une mission."""
+    fresh = [
+        row for row in rows
+        if row["client_event_id"] in inserted and row["delivery_id"] is not None
+    ]
+    if not fresh:
+        return
+    latest = max(fresh, key=lambda row: row["recorded_at"])
+    age = max(0, int((now - latest["recorded_at"]).total_seconds()))
+    if age > get_settings().location_stale_after_seconds:
+        return  # rattrapage d'anciennes positions : l'historique suffit
+    delivery = delivery_repository.get_by_id(session, latest["delivery_id"])
+    if delivery is None:
+        return
+    fleet_hub.publish(
+        location_message(
+            FleetLocationRead(
+                driver_id=driver_id,
+                driver_nom=driver_nom,
+                delivery_id=delivery.id,
+                delivery_reference=delivery.reference,
+                latitude=latest["latitude"],
+                longitude=latest["longitude"],
+                accuracy_m=latest["accuracy_m"],
+                recorded_at=latest["recorded_at"],
+                received_at=now,
+                age_seconds=age,
+                is_recent=True,
+            )
+        )
+    )

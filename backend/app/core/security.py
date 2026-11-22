@@ -4,6 +4,7 @@ from datetime import UTC, datetime, timedelta
 import jwt
 from jwt.exceptions import InvalidTokenError
 from pwdlib import PasswordHash
+from dataclasses import dataclass
 
 from app.core.config import get_settings
 
@@ -70,3 +71,37 @@ def decode_refresh_token(token: str) -> tuple[str, str] | None:
     if payload.get("type") != "refresh" or not isinstance(subject, str) or not isinstance(jti, str):
         return None
     return subject, jti
+
+
+@dataclass(frozen=True)
+class WsTicketClaims:
+    subject: str
+    jti: str
+    expires_at: datetime
+
+
+def create_ws_ticket(subject: str) -> str:
+    """Ticket de connexion WebSocket : très court, à usage unique (voir TicketStore)."""
+    settings = get_settings()
+    expire = datetime.now(UTC) + timedelta(seconds=settings.ws_ticket_ttl_seconds)
+    payload = {"sub": subject, "exp": expire, "type": "ws", "jti": secrets.token_urlsafe(16)}
+    return jwt.encode(
+        payload, settings.secret_key.get_secret_value(), algorithm=settings.algorithm
+    )
+
+
+def decode_ws_ticket(token: str) -> WsTicketClaims | None:
+    settings = get_settings()
+    try:
+        payload = jwt.decode(
+            token,
+            settings.secret_key.get_secret_value(),
+            algorithms=[settings.algorithm],
+            options={"require": ["exp", "sub", "jti"]},
+        )
+    except InvalidTokenError:
+        return None
+    subject, jti = payload.get("sub"), payload.get("jti")
+    if payload.get("type") != "ws" or not isinstance(subject, str) or not isinstance(jti, str):
+        return None
+    return WsTicketClaims(subject, jti, datetime.fromtimestamp(payload["exp"], UTC))

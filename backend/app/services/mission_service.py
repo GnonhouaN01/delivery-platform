@@ -29,6 +29,10 @@ from app.integrations import storage
 from app.services import proof_files   # à ajouter à l'import existant de app.services
 from app.utils import images
 
+from app.schemas.realtime import MissionEventData
+from app.websocket.manager import fleet_hub
+from app.websocket.messages import mission_message
+
 
 # Les journaux ne contiennent que des identifiants : jamais le nom du réceptionnaire.
 logger = logging.getLogger(__name__)
@@ -136,6 +140,8 @@ def start(session: Session, user: User, delivery_id: int) -> MissionRead:
     delivery_workflow.change_status(session, delivery, DeliveryStatus.EN_COURS, user.id)
     assignment_repository.mark_started(assignment)
     mission = _finish(session, delivery, driver_id)
+    _publish_mission_event(delivery, driver_id)
+
     logger.info("mission_started user_id=%s delivery_id=%s", user.id, delivery_id)
     return mission
 
@@ -160,6 +166,7 @@ def complete(session: Session, user: User, delivery_id: int) -> MissionRead:
     delivery_workflow.change_status(session, delivery, DeliveryStatus.LIVREE, user.id)
     assignment_service.release_active_assignment(session, delivery.id)
     mission = _finish(session, delivery, driver_id)
+    _publish_mission_event(delivery, driver_id)
     logger.info("mission_completed user_id=%s delivery_id=%s", user.id, delivery_id)
     return mission
 
@@ -179,6 +186,7 @@ def fail(session: Session, user: User, delivery_id: int, data: MissionFail) -> M
     )
     assignment_service.release_active_assignment(session, delivery.id)
     mission = _finish(session, delivery, driver_id)
+    _publish_mission_event(delivery, driver_id)
     logger.info("mission_failed user_id=%s delivery_id=%s", user.id, delivery_id)
     return mission
 
@@ -299,3 +307,16 @@ def get_own_proof_file(
     driver = driver_service.get_my_driver(session, user)
     delivery = _load_own_delivery(session, driver, delivery_id)  # RG-10
     return proof_files.resolve_proof_file(session, delivery.id, proof_id)
+
+
+def _publish_mission_event(delivery: Delivery, driver_id: int) -> None:
+    fleet_hub.publish(
+        mission_message(
+            MissionEventData(
+                delivery_id=delivery.id,
+                reference=delivery.reference,
+                status=delivery.status,
+                driver_id=driver_id,
+            )
+        )
+    )

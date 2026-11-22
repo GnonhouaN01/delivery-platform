@@ -4,7 +4,7 @@ from fastapi.testclient import TestClient
 from sqlalchemy import create_engine, select, text
 from sqlalchemy.engine import make_url
 from sqlalchemy.orm import Session
-
+from app.api.deps import get_session_factory
 from app.core.config import get_settings
 from app.core.database import get_session
 from app.core.permissions import RoleCode
@@ -334,3 +334,18 @@ def create_location(db_session):
         return location
 
     return _create
+
+
+@pytest.fixture
+def client(db_session):
+    def override_get_session():
+        with Session(test_engine) as session:
+            yield session
+
+    def override_session_factory():
+        return lambda: Session(test_engine)
+
+    app.dependency_overrides[get_session] = override_get_session
+    app.dependency_overrides[get_session_factory] = override_session_factory
+    yield TestClient(app)
+    app.dependency_overrides.clear()
