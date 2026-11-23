@@ -11,6 +11,7 @@ from app.models.role import Role
 from app.models.user import User
 from app.models.vehicle import Vehicle
 from app.models.gps_location import GPSLocation
+from app.models.notification import Notification
 
 __all__ = [
     "Address",
@@ -21,6 +22,8 @@ __all__ = [
     "DeliveryProof",
     "DeliveryStatusHistory",
     "Driver",
+    "GPSLocation",
+    "Notification",
     "RefreshToken",
     "Role",
     "User",

@@ -1,6 +1,6 @@
-from datetime import datetime
+from datetime import datetime,timedelta
 
-from sqlalchemy import func, or_, select
+from sqlalchemy import func, or_, select, and_
 from sqlalchemy.orm import Session
 
 from app.models.customer import Customer
@@ -15,6 +15,8 @@ SORT_COLUMNS = {
     "date_souhaitee": Delivery.date_souhaitee,
     "reference": Delivery.reference,
 }
+
+LATE_STATUSES = (DeliveryStatus.EN_ATTENTE, DeliveryStatus.AFFECTEE, DeliveryStatus.EN_COURS)
 
 
 def get_by_id(session: Session, delivery_id: int) -> Delivery | None:
@@ -113,3 +115,21 @@ def reload(session: Session, delivery: Delivery) -> None:
     """Recharge la livraison après un commit, affectations comprises."""
     session.refresh(delivery)
     _ = delivery.assignments  # chargé tant que la session est ouverte
+
+
+def late_condition(now: datetime, threshold: timedelta):
+    """Livraison non terminée dont l'heure souhaitée est dépassée de plus du seuil.
+
+    Une seule définition du retard : UC-13 (tableau de bord) la réutilisera.
+    """
+    return and_(Delivery.status.in_(LATE_STATUSES), Delivery.date_souhaitee < now - threshold)
+
+
+def list_late(session: Session, *, now: datetime, threshold: timedelta, limit: int) -> list:
+    stmt = (
+        select(Delivery.id, Delivery.reference, Delivery.date_souhaitee)
+        .where(late_condition(now, threshold))
+        .order_by(Delivery.date_souhaitee)
+        .limit(limit)
+    )
+    return list(session.execute(stmt).all())

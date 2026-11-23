@@ -12,7 +12,8 @@ from app.api.v1.endpoints import (
     missions,
     fleet,
     locations,
-    realtime
+    realtime,
+    notifications
 )
 
 api_router = APIRouter()
@@ -28,3 +29,4 @@ api_router.include_router(missions.router)
 api_router.include_router(locations.router)
 api_router.include_router(fleet.router)
 api_router.include_router(realtime.router)
+api_router.include_router(notifications.router)

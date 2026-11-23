@@ -16,7 +16,7 @@ class _Client:
 
 
 class FleetHub:
-    """Connexions WebSocket du personnel et diffusion des événements de la flotte.
+    """Connexions WebSocket du personnel et diffusion d'événements.
 
     Limite connue : tout est en mémoire d'UN SEUL processus. Avec plusieurs workers,
     il faudra un relais partagé (par exemple Redis pub/sub).
@@ -66,18 +66,32 @@ class FleetHub:
             *(self._send(ws, client, message) for ws, client in list(self._clients.items()))
         )
 
-    def publish(self, message: dict) -> None:
-        """Diffuse depuis du code synchrone (thread de travail). Sans effet sans abonné."""
+    async def send_to_user(self, user_id: int, message: dict) -> None:
+        targets = [(ws, c) for ws, c in list(self._clients.items()) if c.user_id == user_id]
+        await asyncio.gather(*(self._send(ws, client, message) for ws, client in targets))
+
+    def _schedule(self, coroutine) -> None:
+        """Planifie une coroutine sur la boucle du serveur, depuis un thread de travail."""
         loop = self._loop
-        if loop is None or not self._clients:
+        if loop is None:
+            coroutine.close()
             return
-        coroutine = self.broadcast(message)
         try:
             future = asyncio.run_coroutine_threadsafe(coroutine, loop)
         except RuntimeError:  # boucle d'événements fermée
             coroutine.close()
             return
         future.add_done_callback(_log_failure)
+
+    def publish(self, message: dict) -> None:
+        """Diffuse à tous les clients connectés. Sans effet sans abonné."""
+        if self._clients:
+            self._schedule(self.broadcast(message))
+
+    def publish_to_user(self, user_id: int, message: dict) -> None:
+        """Envoie aux connexions d'un utilisateur. Sans effet s'il n'est pas connecté."""
+        if self.connections_for(user_id):
+            self._schedule(self.send_to_user(user_id, message))
 
 
 def _log_failure(future) -> None:

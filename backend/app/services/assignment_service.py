@@ -12,6 +12,7 @@ from app.models.enums import (
     DriverAvailability,
     DriverStatus,
     VehicleStatus,
+    NotificationType
 )
 from app.models.vehicle import Vehicle
 from app.repositories import (
@@ -23,7 +24,7 @@ from app.repositories import (
 from app.repositories.locks import lock_row
 from app.schemas.assignment import AssignmentListParams, AssignmentRead, AssignRequest
 from app.schemas.common import Page
-from app.services import delivery_workflow
+from app.services import delivery_workflow, notification_service
 
 logger = logging.getLogger(__name__)
 
@@ -85,6 +86,9 @@ def assign(session: Session, delivery_id: int, data: AssignRequest, actor_id: in
     driver.availability = DriverAvailability.BUSY
     vehicle.status = VehicleStatus.ASSIGNED
     delivery_workflow.change_status(session, delivery, DeliveryStatus.AFFECTEE, actor_id)
+    staged = notification_service.notify_user(
+        session, driver.user_id, NotificationType.MISSION_ASSIGNED, delivery
+    )
 
     try:
         session.commit()
@@ -93,6 +97,7 @@ def assign(session: Session, delivery_id: int, data: AssignRequest, actor_id: in
         raise _conflict("The delivery, the driver or the vehicle already has an active assignment")
 
     delivery_repository.reload(session, delivery)
+    notification_service.deliver(staged)
     logger.info(
         "delivery_assigned actor_id=%s delivery_id=%s driver_id=%s vehicle_id=%s",
         actor_id, delivery.id, data.driver_id, data.vehicle_id,
@@ -140,14 +145,21 @@ def unassign(
             f"A delivery with status {delivery.status.value} has no assignment to release"
         )
 
-    if release_active_assignment(session, delivery.id) is None:
+    assignment = release_active_assignment(session, delivery.id)
+    if assignment is None:
         raise _conflict("No active assignment found for this delivery")
+    driver_user_id = assignment.driver.user_id
     delivery_workflow.change_status(
         session, delivery, DeliveryStatus.EN_ATTENTE, actor_id, motif=motif
     )
 
+    staged = notification_service.notify_user(
+        session, driver_user_id, NotificationType.MISSION_UNASSIGNED, delivery
+    )
+
     session.commit()
     delivery_repository.reload(session, delivery)
+    notification_service.deliver(staged)
     logger.info("delivery_unassigned actor_id=%s delivery_id=%s", actor_id, delivery.id)
     return delivery
 

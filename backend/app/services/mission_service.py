@@ -8,7 +8,7 @@ from app.models.assignment import Assignment
 from app.models.delivery import Delivery
 from app.models.delivery_proof import DeliveryProof
 from app.models.driver import Driver
-from app.models.enums import DeliveryStatus, DriverStatus, ProofType
+from app.models.enums import DeliveryStatus, DriverStatus, ProofType,NotificationType
 from app.models.user import User
 from app.repositories import assignment_repository, delivery_repository, proof_repository
 from app.repositories.locks import lock_row
@@ -22,7 +22,7 @@ from app.schemas.mission import (
     MissionVehicle,
 )
 from app.schemas.proof import ProofCreate
-from app.services import assignment_service, delivery_workflow, driver_service
+from app.services import assignment_service, delivery_workflow, driver_service, notification_service
 from typing import BinaryIO
 
 from app.integrations import storage
@@ -139,7 +139,9 @@ def start(session: Session, user: User, delivery_id: int) -> MissionRead:
 
     delivery_workflow.change_status(session, delivery, DeliveryStatus.EN_COURS, user.id)
     assignment_repository.mark_started(assignment)
+    staged = notification_service.notify_staff(session, NotificationType.MISSION_STARTED, delivery)
     mission = _finish(session, delivery, driver_id)
+    notification_service.deliver(staged)
     _publish_mission_event(delivery, driver_id)
 
     logger.info("mission_started user_id=%s delivery_id=%s", user.id, delivery_id)
@@ -165,7 +167,11 @@ def complete(session: Session, user: User, delivery_id: int) -> MissionRead:
 
     delivery_workflow.change_status(session, delivery, DeliveryStatus.LIVREE, user.id)
     assignment_service.release_active_assignment(session, delivery.id)
+    staged = notification_service.notify_staff(
+        session, NotificationType.MISSION_COMPLETED, delivery
+    )
     mission = _finish(session, delivery, driver_id)
+    notification_service.deliver(staged)
     _publish_mission_event(delivery, driver_id)
     logger.info("mission_completed user_id=%s delivery_id=%s", user.id, delivery_id)
     return mission
@@ -185,7 +191,11 @@ def fail(session: Session, user: User, delivery_id: int, data: MissionFail) -> M
         session, delivery, DeliveryStatus.ECHEC, user.id, motif=data.motif
     )
     assignment_service.release_active_assignment(session, delivery.id)
+    staged = notification_service.notify_staff(
+        session, NotificationType.MISSION_FAILED, delivery
+    )
     mission = _finish(session, delivery, driver_id)
+    notification_service.deliver(staged)
     _publish_mission_event(delivery, driver_id)
     logger.info("mission_failed user_id=%s delivery_id=%s", user.id, delivery_id)
     return mission

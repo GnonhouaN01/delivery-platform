@@ -46,3 +46,21 @@ def test_connections_are_counted_per_user():
 
 def test_publish_without_subscribers_does_nothing():
     FleetHub().publish({"type": "x"})  # aucune erreur
+
+
+def test_send_to_user_only_reaches_that_users_connections():
+    hub = FleetHub()
+    mine, other = FakeSocket(), FakeSocket()
+
+    async def scenario():
+        hub.register(mine, 1, asyncio.Lock())
+        hub.register(other, 2, asyncio.Lock())
+        await hub.send_to_user(1, {"type": "notification"})
+
+    asyncio.run(scenario())
+    assert mine.sent == [{"type": "notification"}]
+    assert other.sent == []
+
+
+def test_publish_to_a_user_who_is_not_connected_does_nothing():
+    FleetHub().publish_to_user(1, {"type": "notification"})  # aucune erreur

@@ -38,6 +38,10 @@ class Settings(BaseSettings):
     # En production : WEBSOCKET_ALLOWED_ORIGINS=["https://ton-application-web"]
     websocket_allowed_origins: list[str] = []
 
+    late_after_minutes: int = 15
+    delay_check_interval_seconds: int = 60  # 0 = tâche de fond désactivée
+    notification_retention_days: int = 90
+
     model_config = SettingsConfigDict(env_file=".env")
 
 @lru_cache

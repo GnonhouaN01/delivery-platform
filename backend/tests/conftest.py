@@ -13,10 +13,10 @@ from app.core.security import hash_password
 from app.main import app
 from app.models import (
     Address, Base, Customer, Delivery, DeliveryStatusHistory,
-    Driver, Role, User, Vehicle, Assignment, GPSLocation
+    Driver, Role, User, Vehicle, Assignment, GPSLocation, Notification
 )
 from app.models.enums import (
-    DeliveryStatus, DriverAvailability, DriverStatus, VehicleStatus, VehicleType,
+    DeliveryStatus, DriverAvailability, DriverStatus, VehicleStatus, VehicleType, NotificationType
 )
 from datetime import UTC, datetime, timedelta
 from types import SimpleNamespace
@@ -349,3 +349,32 @@ def client(db_session):
     app.dependency_overrides[get_session_factory] = override_session_factory
     yield TestClient(app)
     app.dependency_overrides.clear()
+
+
+@pytest.fixture
+def create_notification(db_session):
+    def _create(
+        user,
+        notification_type=NotificationType.MISSION_ASSIGNED,
+        titre="Titre",
+        message="Message",
+        delivery=None,
+        read=False,
+        created_at=None,
+        dedupe_key=None,
+    ):
+        notification = Notification(
+            user_id=user.id,
+            type=notification_type,
+            titre=titre,
+            message=message,
+            delivery_id=delivery.id if delivery else None,
+            dedupe_key=dedupe_key,
+            read_at=datetime.now(UTC) if read else None,
+            created_at=created_at or datetime.now(UTC),
+        )
+        db_session.add(notification)
+        db_session.commit()
+        return notification
+
+    return _create

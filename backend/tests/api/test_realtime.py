@@ -63,6 +63,14 @@ def receive_json(websocket, timeout=5):
     return within(timeout, websocket.receive_json)
 
 
+def receive_mission_broadcast(websocket, notification_type):
+    messages = [receive_json(websocket), receive_json(websocket)]
+    by_type = {message["type"]: message["data"] for message in messages}
+    assert set(by_type) == {"mission", "notification"}
+    assert by_type["notification"]["type"] == notification_type
+    return {"type": "mission", "data": by_type["mission"]}
+
+
 def rejection_code(client, ticket, **options) -> int:
     with pytest.raises(WebSocketDisconnect) as error:
         with connect(client, ticket, **options):
@@ -204,12 +212,12 @@ def test_mission_events_are_broadcast(client, manager_headers, create_mission, a
     with connect(client, get_ticket(client, manager_headers)) as websocket:
         assert receive_json(websocket)["type"] == "snapshot"
         assert client.post(f"{url}/start", headers=driver_headers).status_code == 200
-        started = receive_json(websocket)
+        started = receive_mission_broadcast(websocket, "MISSION_STARTED")
 
         proof = {"type": "RECIPIENT_NAME", "recipient_name": "Awa Traoré"}
         assert client.post(f"{url}/proofs", json=proof, headers=driver_headers).status_code == 201
         assert client.post(f"{url}/complete", headers=driver_headers).status_code == 200
-        completed = receive_json(websocket)
+        completed = receive_mission_broadcast(websocket, "MISSION_COMPLETED")
 
     assert started == {"type": "mission", "data": {**expected, "status": "EN_COURS"}}
     assert completed == {"type": "mission", "data": {**expected, "status": "LIVREE"}}
@@ -225,7 +233,7 @@ def test_a_failed_mission_is_broadcast(client, manager_headers, create_mission, 
             headers=auth_headers(DRIVER_EMAIL),
         )
         assert response.status_code == 200
-        message = receive_json(websocket)
+        message = receive_mission_broadcast(websocket, "MISSION_FAILED")
 
     assert message["data"]["status"] == "ECHEC"
 
@@ -290,3 +298,18 @@ def test_a_user_deactivated_while_connected_is_disconnected(
         with pytest.raises(WebSocketDisconnect) as error:
             receive_json(websocket)
     assert error.value.code == 1008
+
+
+def test_notifications_are_pushed_to_connected_staff(client, manager_headers, create_mission, auth_headers):
+    mission = create_mission()  # AFFECTEE
+    with connect(client, get_ticket(client, manager_headers)) as websocket:
+        assert receive_json(websocket)["type"] == "snapshot"
+        start = client.post(f"{MISSIONS}/{mission.delivery.id}/start", headers=auth_headers(DRIVER_EMAIL))
+        assert start.status_code == 200
+        messages = [receive_json(websocket), receive_json(websocket)]
+
+    by_type = {message["type"]: message["data"] for message in messages}
+    assert set(by_type) == {"mission", "notification"}
+    assert by_type["notification"]["type"] == "MISSION_STARTED"
+    assert by_type["notification"]["read_at"] is None
+    assert mission.delivery.reference in by_type["notification"]["message"]

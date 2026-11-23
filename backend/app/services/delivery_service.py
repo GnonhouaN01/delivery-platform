@@ -1,14 +1,13 @@
 import logging
 from pathlib import Path
-from app.services import proof_files
+from  app.services import assignment_service, delivery_workflow, notification_service, proof_files
 from fastapi import HTTPException, status
 from sqlalchemy.orm import Session
 from app.repositories.locks import lock_row
-from app.services import assignment_service, delivery_workflow
 from app.models.address import Address
 from app.models.customer import Customer
 from app.models.delivery import Delivery
-from app.models.enums import DeliveryStatus
+from app.models.enums import DeliveryStatus, NotificationType
 from app.repositories import (
     address_repository,
     customer_repository,
@@ -144,8 +143,17 @@ def update_delivery(
     if "consignes" in fields:
         delivery.consignes = data.consignes  # None efface les consignes
 
+        # Le livreur est prévenu d'une modification de SA mission (affectée).
+    staged = []
+    assignment = delivery.assignment
+    if assignment is not None:
+        staged = notification_service.notify_user(
+            session, assignment.driver.user_id, NotificationType.MISSION_UPDATED, delivery
+        )
+
     session.commit()
     delivery_repository.reload(session, delivery)
+    notification_service.deliver(staged)
     logger.info(
         "delivery_updated actor_id=%s delivery_id=%s fields=%s",
         actor_id,
@@ -165,12 +173,24 @@ def cancel_delivery(
     delivery_workflow.change_status(
         session, delivery, DeliveryStatus.ANNULEE, actor_id, motif=data.motif
     )
+    assignment = None
     if was_assigned:
         # Libère le livreur et le véhicule : aucune affectation active ne doit survivre.
-        assignment_service.release_active_assignment(session, delivery.id)
+        assignment = assignment_service.release_active_assignment(session, delivery.id)
+
+    staged = []
+    if assignment is not None:
+        staged += notification_service.notify_user(
+            session, assignment.driver.user_id, NotificationType.MISSION_CANCELLED, delivery
+        )
+    # Le personnel est prévenu, sauf celui qui vient d'annuler.
+    staged += notification_service.notify_staff(
+        session, NotificationType.DELIVERY_CANCELLED, delivery, exclude_user_id=actor_id
+    )
 
     session.commit()
     delivery_repository.reload(session, delivery)
+    notification_service.deliver(staged)
     logger.info("delivery_cancelled actor_id=%s delivery_id=%s", actor_id, delivery.id)
     return delivery
 

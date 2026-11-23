@@ -69,3 +69,16 @@ def search(
     # L'ajout de User.id rend l'ordre stable d'une page à l'autre.
     rows = session.scalars(filtered.order_by(ordering, User.id).limit(limit).offset(offset)).all()
     return list(rows), total
+
+
+def list_active_staff_ids(session: Session) -> list[int]:
+    """Comptes ADMIN et MANAGER actifs : les destinataires des notifications du personnel."""
+    stmt = (
+        select(User.id)
+        .join(Role, User.role_id == Role.id)
+        .where(
+            User.is_active.is_(True),
+            Role.code.in_([RoleCode.ADMIN.value, RoleCode.MANAGER.value]),
+        )
+    )
+    return list(session.scalars(stmt))

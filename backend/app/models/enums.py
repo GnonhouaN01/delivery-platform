@@ -43,5 +43,19 @@ class ProofType(StrEnum):
     PHOTO = "PHOTO"
 
 
+class NotificationType(StrEnum):
+    # Pour le livreur
+    MISSION_ASSIGNED = "MISSION_ASSIGNED"
+    MISSION_UPDATED = "MISSION_UPDATED"
+    MISSION_UNASSIGNED = "MISSION_UNASSIGNED"
+    MISSION_CANCELLED = "MISSION_CANCELLED"
+    # Pour le personnel
+    MISSION_STARTED = "MISSION_STARTED"
+    MISSION_COMPLETED = "MISSION_COMPLETED"
+    MISSION_FAILED = "MISSION_FAILED"
+    DELIVERY_CANCELLED = "DELIVERY_CANCELLED"
+    DELIVERY_LATE = "DELIVERY_LATE"
+
+
 # RG-06 : la preuve de livraison est la signature OU le nom du réceptionnaire.
 COMPLETION_PROOF_TYPES = frozenset({ProofType.RECIPIENT_NAME, ProofType.SIGNATURE})
