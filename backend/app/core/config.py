@@ -42,6 +42,10 @@ class Settings(BaseSettings):
     delay_check_interval_seconds: int = 60  # 0 = tâche de fond désactivée
     notification_retention_days: int = 90
 
+    dashboard_default_days: int = 30
+    report_max_rows: int = 10_000
+    pdf_max_rows: int = 2_000
+
     model_config = SettingsConfigDict(env_file=".env")
 
 @lru_cache
