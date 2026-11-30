@@ -1,12 +1,55 @@
-import pytest
+import os
+import sys
 import uuid
+from datetime import UTC, datetime, timedelta
+from pathlib import Path
+from types import SimpleNamespace
+
+import pytest
 from fastapi.testclient import TestClient
-from sqlalchemy import create_engine, select, text
-from sqlalchemy.engine import make_url
+from sqlalchemy import create_engine, event, select, text
+from sqlalchemy.engine import Engine
 from sqlalchemy.orm import Session
+
+from tests.db_guard import DatabaseGuard, DatabaseGuardError
+
+# Ce bloc précède aussi le chargement de tests/api/conftest.py par pytest.
+try:
+    db_guard = DatabaseGuard.from_environment(os.environ)
+except DatabaseGuardError as exc:
+    raise pytest.UsageError(str(exc)) from None
+if any(name.startswith("app.") for name in sys.modules):
+    raise pytest.UsageError("L’application a été importée avant le garde-fou pytest.")
+event.listen(Engine, "do_connect", db_guard.connect)
+
+from app.core import config
+
+
+class _PytestSettings(config.Settings):
+    @classmethod
+    def settings_customise_sources(
+        cls, settings_cls, init_settings, env_settings, dotenv_settings, file_secret_settings
+    ):
+        return (init_settings,)
+
+
+_test_settings = _PytestSettings(
+    _env_file=None,
+    environment="test",
+    database_url=db_guard.url.render_as_string(hide_password=False),
+    secret_key="fictitious-pytest-only-authentication-key",
+    delay_check_interval_seconds=0,
+)
+
+
+def get_settings():
+    return _test_settings
+
+
+config.get_settings = get_settings
+
 from app.api.deps import get_session_factory
-from app.core.config import get_settings
-from app.core.database import get_session
+from app.core.database import engine as principal_engine, get_session
 from app.core.permissions import RoleCode
 from app.core.rate_limit import limiter
 from app.core.security import hash_password
@@ -18,46 +61,46 @@ from app.models import (
 from app.models.enums import (
     DeliveryStatus, DriverAvailability, DriverStatus, VehicleStatus, VehicleType, NotificationType
 )
-from datetime import UTC, datetime, timedelta
-from types import SimpleNamespace
 
 
-TEST_DB_NAME = "fleet_test"
 TEST_DB_LOCK_ID = 0x4241425944454C49
 TEST_PASSWORD = "Un-Mot-De-Passe-12"
 
-# Même serveur que la base de développement, mais une autre base.
-test_database_url = make_url(get_settings().database_url).set(database=TEST_DB_NAME)
-if test_database_url.host == "localhost":
-    test_database_url = test_database_url.set(host="127.0.0.1")
-test_engine = create_engine(test_database_url, connect_args={"connect_timeout": 5})
+test_engine = create_engine(db_guard.url, connect_args={"connect_timeout": 5})
+db_guard.check_engines(principal_engine, test_engine)
+
+
+def pytest_collection_modifyitems(items):
+    if db_guard.cluster_id is None:
+        unit_dir = Path(__file__).resolve().parent / "unit"
+        for item in items:
+            fixtures = getattr(item, "fixturenames", ())
+            if not item.path.resolve().is_relative_to(unit_dir) or "_prepare_database" in fixtures:
+                raise pytest.UsageError(
+                    "Le mode unitaire accepte uniquement les tests hors BDD de tests/unit."
+                )
 
 
 @pytest.fixture(scope="session")
 def _prepare_database():
-    assert test_engine.url.database == TEST_DB_NAME  # garde-fou avant drop_all
-    lock_connection = test_engine.connect()
-    lock_acquired = False
-    try:
+    db_guard.require_postgres()
+    db_guard.check_engines(principal_engine, test_engine)
+    with test_engine.connect() as lock_connection:
+        db_guard.verify_connection(lock_connection)
         lock_connection.execute(
             text("SELECT pg_advisory_lock(:lock_id)"), {"lock_id": TEST_DB_LOCK_ID}
         )
-        lock_connection.commit()
-        lock_acquired = True
-
-        Base.metadata.drop_all(test_engine)
-        Base.metadata.create_all(test_engine)
-        yield
-        Base.metadata.drop_all(test_engine)
-    finally:
         try:
-            if lock_acquired:
-                lock_connection.execute(
-                    text("SELECT pg_advisory_unlock(:lock_id)"), {"lock_id": TEST_DB_LOCK_ID}
-                )
-                lock_connection.commit()
+            lock_connection.commit()
+            db_guard.rebuild_schema(test_engine, Base.metadata)
+            try:
+                yield
+            finally:
+                db_guard.drop_schema(test_engine, Base.metadata)
         finally:
-            lock_connection.close()
+            # Un verrou consultatif de session survit à un rollback. Fermer la
+            # connexion physique évite de rendre un verrou actif au pool.
+            lock_connection.invalidate()
 
 
 @pytest.fixture(autouse=True)
@@ -67,23 +110,14 @@ def _disable_rate_limit(monkeypatch):
 
 @pytest.fixture
 def db_session(_prepare_database):
-    with Session(test_engine) as session:
-        yield session
-    # Nettoyage : chaque test repart de tables vides.
-    with test_engine.begin() as connection:
-        for table in reversed(Base.metadata.sorted_tables):
-            connection.execute(table.delete())
-
-
-@pytest.fixture
-def client(db_session):
-    def override_get_session():
-        with Session(test_engine) as session:
+    # Les tests qui envoient eux-mêmes du SQL destructif utilisent
+    # cette connexion vérifiée, y compris après leurs commits et rollbacks.
+    with test_engine.connect() as connection:
+        db_guard.verify_connection(connection)
+        connection.commit()
+        with Session(connection) as session:
             yield session
-
-    app.dependency_overrides[get_session] = override_get_session
-    yield TestClient(app)
-    app.dependency_overrides.clear()
+    db_guard.clear_tables(test_engine, Base.metadata)
 
 
 def ensure_roles(session: Session) -> None:
@@ -347,8 +381,10 @@ def client(db_session):
 
     app.dependency_overrides[get_session] = override_get_session
     app.dependency_overrides[get_session_factory] = override_session_factory
-    yield TestClient(app)
-    app.dependency_overrides.clear()
+    try:
+        yield TestClient(app)
+    finally:
+        app.dependency_overrides.clear()
 
 
 @pytest.fixture
