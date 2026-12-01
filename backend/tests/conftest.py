@@ -110,7 +110,7 @@ def _disable_rate_limit(monkeypatch):
 
 @pytest.fixture
 def db_session(_prepare_database):
-    # Les tests qui envoient eux-mêmes du SQL destructif utilisent
+    # Les tests qui envoient eux-mêmes du SQL destructif (dont TRUNCATE) utilisent
     # cette connexion vérifiée, y compris après leurs commits et rollbacks.
     with test_engine.connect() as connection:
         db_guard.verify_connection(connection)
