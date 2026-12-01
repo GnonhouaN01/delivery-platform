@@ -6,11 +6,13 @@ from sqlalchemy.orm import Session
 
 from app.core.permissions import RoleCode
 from app.core.security import hash_password, verify_password
+from app.models.enums import AuditAction
 from app.models.role import Role
 from app.models.user import User
 from app.repositories import refresh_token_repository, role_repository, user_repository
 from app.schemas.common import Page
 from app.schemas.user import PasswordChange, UserCreate, UserListParams, UserRead, UserUpdate
+from app.services import audit_service
 
 logger = logging.getLogger(__name__)
 
@@ -56,6 +58,19 @@ def create_user(session: Session, data: UserCreate, actor_id: int) -> User:
         password_hash=hash_password(data.password),
         role=role,
         is_active=data.is_active,
+    )
+    try:
+        session.flush()  # attribue l'identifiant nécessaire à l'audit
+    except IntegrityError:
+        session.rollback()
+        raise _email_in_use()
+    audit_service.record(
+        session,
+        AuditAction.USER_CREATED,
+        actor_id=actor_id,
+        target_type="user",
+        target_id=user.id,
+        details={"role": role.code},
     )
     _commit_and_refresh(session, user)
     logger.info("user_created actor_id=%s user_id=%s role=%s", actor_id, user.id, role.code)
@@ -120,7 +135,15 @@ def update_user(session: Session, user_id: int, data: UserUpdate, actor_id: int)
         user.is_active = changes["is_active"]
     if changes.get("is_active") is False:
         refresh_token_repository.revoke_all_for_user(session, user.id)
-
+    details = {"fields": sorted(changes)}  # les noms des champs, jamais leurs valeurs
+    if "role" in changes:
+        details["role"] = changes["role"].value
+    if "is_active" in changes:
+        details["is_active"] = changes["is_active"]
+    audit_service.record(
+        session, AuditAction.USER_UPDATED, actor_id=actor_id,
+        target_type="user", target_id=user.id, details=details,
+    )
     _commit_and_refresh(session, user)
     logger.info("user_updated actor_id=%s user_id=%s fields=%s", actor_id, user.id, sorted(changes))
     return user
@@ -130,6 +153,9 @@ def reset_password(session: Session, user_id: int, new_password: str, actor_id: 
     user = get_user_or_404(session, user_id)
     user.password_hash = hash_password(new_password)
     refresh_token_repository.revoke_all_for_user(session, user.id)
+    audit_service.record(
+        session, AuditAction.PASSWORD_RESET, actor_id=actor_id, target_type="user", target_id=user.id
+    )
     session.commit()
     logger.info("password_reset actor_id=%s user_id=%s", actor_id, user.id)
 
@@ -146,5 +172,8 @@ def change_own_password(session: Session, user: User, data: PasswordChange) -> N
         )
     user.password_hash = hash_password(data.new_password)
     refresh_token_repository.revoke_all_for_user(session, user.id)
+    audit_service.record(
+        session, AuditAction.PASSWORD_CHANGED, actor_id=user.id, target_type="user", target_id=user.id
+    )
     session.commit()
     logger.info("password_changed user_id=%s", user.id)

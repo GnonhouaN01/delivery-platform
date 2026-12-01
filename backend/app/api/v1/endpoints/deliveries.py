@@ -84,9 +84,12 @@ def list_delivery_proofs(delivery_id: int, session: SessionDep) -> list[ProofRea
     return delivery_service.list_proofs(session, delivery_id)
 
 
-@router.get("/{delivery_id}/proofs/{proof_id}/file", dependencies=[Depends(require_staff)])
+
+@router.get("/{delivery_id}/proofs/{proof_id}/file")
 def download_delivery_proof_file(
-    delivery_id: int, proof_id: int, session: SessionDep
+    delivery_id: int, proof_id: int, session: SessionDep, staff: StaffDep
 ) -> FileResponse:
-    path, content_type = delivery_service.get_proof_file(session, delivery_id, proof_id)
+    path, content_type = delivery_service.get_proof_file(
+        session, delivery_id, proof_id, actor_id=staff.id
+    )
     return private_file_response(path, content_type)

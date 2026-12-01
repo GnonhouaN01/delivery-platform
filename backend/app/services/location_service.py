@@ -7,6 +7,7 @@ from fastapi import HTTPException, status
 from sqlalchemy.orm import Session
 
 from app.core.config import get_settings
+from app.models.enums import AuditAction
 from app.models.user import User
 from app.repositories import assignment_repository, driver_repository, location_repository
 from app.schemas.common import Page
@@ -21,7 +22,7 @@ from app.schemas.location import (
     RejectedPoint,
     RejectReason,
 )
-from app.services import driver_service
+from app.services import audit_service, driver_service
 
 from app.repositories import delivery_repository   # à ajouter à l'import existant de app.repositories
 from app.websocket.manager import fleet_hub
@@ -146,7 +147,7 @@ def ingest(session: Session, user: User, points: list[LocationPoint]) -> Locatio
 
 
 def list_driver_history(
-    session: Session, driver_id: int, params: LocationHistoryParams
+    session: Session, driver_id: int, params: LocationHistoryParams, actor_id: int
 ) -> Page[LocationRead]:
     if driver_repository.get_by_id(session, driver_id) is None:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Driver not found")
@@ -159,13 +160,14 @@ def list_driver_history(
         limit=params.limit,
         offset=params.offset,
     )
-    return Page[LocationRead](
-        items=[LocationRead.model_validate(location) for location in locations],
-        total=total,
-        limit=params.limit,
-        offset=params.offset,
+    items = [LocationRead.model_validate(location) for location in locations]
+    # Consulter les déplacements d'un salarié est un accès sensible : il est tracé.
+    audit_service.record_standalone(
+        session, AuditAction.DRIVER_LOCATIONS_VIEWED, actor_id=actor_id,
+        target_type="driver", target_id=driver_id,
+        details={"returned": len(items), "total": total},
     )
-
+    return Page[LocationRead](items=items, total=total, limit=params.limit, offset=params.offset)
 
 def fleet_locations(session: Session, params: FleetLocationParams) -> FleetLocationsRead:
     stale_after = get_settings().location_stale_after_seconds

@@ -8,6 +8,7 @@ from app.models.assignment import Assignment
 from app.models.delivery import Delivery
 from app.models.driver import Driver
 from app.models.enums import (
+    AuditAction,
     DeliveryStatus,
     DriverAvailability,
     DriverStatus,
@@ -24,7 +25,7 @@ from app.repositories import (
 from app.repositories.locks import lock_row
 from app.schemas.assignment import AssignmentListParams, AssignmentRead, AssignRequest
 from app.schemas.common import Page
-from app.services import delivery_workflow, notification_service
+from app.services import audit_service, delivery_workflow, notification_service
 
 logger = logging.getLogger(__name__)
 
@@ -88,6 +89,14 @@ def assign(session: Session, delivery_id: int, data: AssignRequest, actor_id: in
     delivery_workflow.change_status(session, delivery, DeliveryStatus.AFFECTEE, actor_id)
     staged = notification_service.notify_user(
         session, driver.user_id, NotificationType.MISSION_ASSIGNED, delivery
+    )
+    audit_service.record(
+        session,
+        AuditAction.DELIVERY_ASSIGNED,
+        actor_id=actor_id,
+        target_type="delivery",
+        target_id=delivery.id,
+        details={"driver_id": driver.id, "vehicle_id": vehicle.id},
     )
 
     try:
@@ -157,6 +166,14 @@ def unassign(
         session, driver_user_id, NotificationType.MISSION_UNASSIGNED, delivery
     )
 
+    audit_service.record(
+        session,
+        AuditAction.DELIVERY_UNASSIGNED,
+        actor_id=actor_id,
+        target_type="delivery",
+        target_id=delivery.id,
+        details={"driver_id": assignment.driver_id, "vehicle_id": assignment.vehicle_id},
+    )
     session.commit()
     delivery_repository.reload(session, delivery)
     notification_service.deliver(staged)

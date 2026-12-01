@@ -6,7 +6,7 @@ from sqlalchemy.orm import Session
 
 from app.core.permissions import RoleCode
 from app.models.driver import Driver
-from app.models.enums import DriverAvailability, DriverStatus
+from app.models.enums import AuditAction, DriverAvailability, DriverStatus
 from app.models.user import User
 from app.repositories import driver_repository, user_repository
 from app.schemas.common import Page
@@ -18,6 +18,7 @@ from app.schemas.driver import (
     DriverUpdate,
     SettableAvailability,
 )
+from app.services import audit_service
 
 logger = logging.getLogger(__name__)
 
@@ -85,6 +86,22 @@ def create_driver(session: Session, data: DriverCreate, actor_id: int) -> Driver
         )
 
     driver = driver_repository.create(session, user_id=user.id, telephone=data.telephone)
+    try:
+        session.flush()
+    except IntegrityError:
+        session.rollback()
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail="A driver profile already exists for this user",
+        )
+    audit_service.record(
+        session,
+        AuditAction.DRIVER_CREATED,
+        actor_id=actor_id,
+        target_type="driver",
+        target_id=driver.id,
+        details={"user_id": user.id},
+    )
     _commit_and_refresh(session, driver)
     logger.info("driver_created actor_id=%s driver_id=%s user_id=%s", actor_id, driver.id, user.id)
     return driver
@@ -134,6 +151,19 @@ def update_driver(session: Session, driver_id: int, data: DriverUpdate, actor_id
     if "availability" in changes:
         driver.availability = DriverAvailability(changes["availability"].value)
 
+    details = {"fields": sorted(changes)}
+    if "status" in changes:
+        details["status"] = changes["status"].value
+    if "availability" in changes:
+        details["availability"] = changes["availability"].value
+    audit_service.record(
+        session,
+        AuditAction.DRIVER_UPDATED,
+        actor_id=actor_id,
+        target_type="driver",
+        target_id=driver.id,
+        details=details,
+    )
     _commit_and_refresh(session, driver)
     logger.info("driver_updated actor_id=%s driver_id=%s fields=%s", actor_id, driver.id, sorted(changes))
     return driver

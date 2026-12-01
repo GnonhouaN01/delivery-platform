@@ -12,6 +12,7 @@ from app.models.user import User
 from app.models.vehicle import Vehicle
 from app.models.gps_location import GPSLocation
 from app.models.notification import Notification
+from app.models.audit_log import AuditLog
 
 __all__ = [
     "Address",
@@ -28,4 +29,5 @@ __all__ = [
     "Role",
     "User",
     "Vehicle",
+    "AuditLog"
 ]

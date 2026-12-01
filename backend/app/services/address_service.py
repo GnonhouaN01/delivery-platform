@@ -4,6 +4,7 @@ from fastapi import HTTPException, status
 from sqlalchemy.orm import Session
 
 from app.models.address import Address
+from app.models.enums import AuditAction
 from app.repositories import address_repository, customer_repository
 from app.schemas.address import (
     AddressCreate,
@@ -12,6 +13,7 @@ from app.schemas.address import (
     AddressUpdate,
 )
 from app.schemas.common import Page
+from app.services import audit_service
 
 logger = logging.getLogger(__name__)
 
@@ -42,6 +44,15 @@ def create_address(session: Session, data: AddressCreate, actor_id: int) -> Addr
         adresse=data.adresse,
         latitude=data.latitude,
         longitude=data.longitude,
+    )
+    session.flush()
+    audit_service.record(
+        session,
+        AuditAction.ADDRESS_CREATED,
+        actor_id=actor_id,
+        target_type="address",
+        target_id=address.id,
+        details={"customer_id": data.customer_id},
     )
     session.commit()
     session.refresh(address)
@@ -88,6 +99,14 @@ def update_address(
         address.latitude = data.latitude
         address.longitude = data.longitude
 
+    audit_service.record(
+        session,
+        AuditAction.ADDRESS_UPDATED,
+        actor_id=actor_id,
+        target_type="address",
+        target_id=address.id,
+        details={"fields": sorted(fields)},
+    )
     session.commit()
     session.refresh(address)
     logger.info(

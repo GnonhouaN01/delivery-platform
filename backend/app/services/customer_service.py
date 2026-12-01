@@ -4,6 +4,7 @@ from fastapi import HTTPException, status
 from sqlalchemy.orm import Session
 
 from app.models.customer import Customer
+from app.models.enums import AuditAction
 from app.repositories import customer_repository
 from app.schemas.common import Page
 from app.schemas.customer import (
@@ -12,6 +13,7 @@ from app.schemas.customer import (
     CustomerRead,
     CustomerUpdate,
 )
+from app.services import audit_service
 
 # Les journaux ne contiennent que des identifiants : jamais nom, téléphone ni e-mail.
 logger = logging.getLogger(__name__)
@@ -27,6 +29,14 @@ def get_customer_or_404(session: Session, customer_id: int) -> Customer:
 def create_customer(session: Session, data: CustomerCreate, actor_id: int) -> Customer:
     customer = customer_repository.create(
         session, nom=data.nom, telephone=data.telephone, email=data.email
+    )
+    session.flush()
+    audit_service.record(
+        session,
+        AuditAction.CUSTOMER_CREATED,
+        actor_id=actor_id,
+        target_type="customer",
+        target_id=customer.id,
     )
     session.commit()
     session.refresh(customer)
@@ -70,6 +80,14 @@ def update_customer(
     if "is_active" in fields:
         customer.is_active = data.is_active
 
+    audit_service.record(
+        session,
+        AuditAction.CUSTOMER_UPDATED,
+        actor_id=actor_id,
+        target_type="customer",
+        target_id=customer.id,
+        details={"fields": sorted(fields)},
+    )
     session.commit()
     session.refresh(customer)
     logger.info(

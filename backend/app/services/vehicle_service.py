@@ -4,7 +4,7 @@ from fastapi import HTTPException, status
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
-from app.models.enums import VehicleStatus
+from app.models.enums import AuditAction, VehicleStatus
 from app.models.vehicle import Vehicle
 from app.repositories import vehicle_repository
 from app.schemas.common import Page
@@ -15,6 +15,7 @@ from app.schemas.vehicle import (
     VehicleRead,
     VehicleUpdate,
 )
+from app.services import audit_service
 
 logger = logging.getLogger(__name__)
 
@@ -67,6 +68,19 @@ def create_vehicle(session: Session, data: VehicleCreate, actor_id: int) -> Vehi
         vehicle_type=data.type,
         capacity_kg=data.capacity_kg,
         status=VehicleStatus(data.status.value),
+    )
+    try:
+        session.flush()
+    except IntegrityError:
+        session.rollback()
+        raise _plate_in_use()
+    audit_service.record(
+        session,
+        AuditAction.VEHICLE_CREATED,
+        actor_id=actor_id,
+        target_type="vehicle",
+        target_id=vehicle.id,
+        details={"type": data.type.value},
     )
     _commit_and_refresh(session, vehicle)
     logger.info("vehicle_created actor_id=%s vehicle_id=%s", actor_id, vehicle.id)
@@ -127,6 +141,19 @@ def update_vehicle(
     if "status" in changes:
         vehicle.status = VehicleStatus(changes["status"].value)
 
+    details = {"fields": sorted(changes)}
+    if "status" in changes:
+        details["status"] = changes["status"].value
+    if "is_active" in changes:
+        details["is_active"] = changes["is_active"]
+    audit_service.record(
+        session,
+        AuditAction.VEHICLE_UPDATED,
+        actor_id=actor_id,
+        target_type="vehicle",
+        target_id=vehicle.id,
+        details=details,
+    )
     _commit_and_refresh(session, vehicle)
     logger.info(
         "vehicle_updated actor_id=%s vehicle_id=%s fields=%s",

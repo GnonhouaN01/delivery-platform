@@ -1,13 +1,19 @@
 import logging
 from pathlib import Path
-from  app.services import assignment_service, delivery_workflow, notification_service, proof_files
+from app.services import (
+    assignment_service,
+    audit_service,
+    delivery_workflow,
+    notification_service,
+    proof_files,
+)
 from fastapi import HTTPException, status
 from sqlalchemy.orm import Session
 from app.repositories.locks import lock_row
 from app.models.address import Address
 from app.models.customer import Customer
 from app.models.delivery import Delivery
-from app.models.enums import DeliveryStatus, NotificationType
+from app.models.enums import AuditAction, DeliveryStatus, NotificationType
 from app.repositories import (
     address_repository,
     customer_repository,
@@ -187,7 +193,11 @@ def cancel_delivery(
     staged += notification_service.notify_staff(
         session, NotificationType.DELIVERY_CANCELLED, delivery, exclude_user_id=actor_id
     )
-
+    # Le motif n'est PAS copié ici : il reste dans l'historique des statuts.
+    audit_service.record(
+        session, AuditAction.DELIVERY_CANCELLED, actor_id=actor_id,
+        target_type="delivery", target_id=delivery.id, details={"was_assigned": was_assigned},
+    )
     session.commit()
     delivery_repository.reload(session, delivery)
     notification_service.deliver(staged)
@@ -207,6 +217,13 @@ def list_proofs(session: Session, delivery_id: int) -> list[ProofRead]:
     return [ProofRead.model_validate(proof) for proof in proofs]
 
 
-def get_proof_file(session: Session, delivery_id: int, proof_id: int) -> tuple[Path, str]:
+def get_proof_file(
+    session: Session, delivery_id: int, proof_id: int, actor_id: int
+) -> tuple[Path, str]:
     get_delivery_or_404(session, delivery_id)
-    return proof_files.resolve_proof_file(session, delivery_id, proof_id)
+    result = proof_files.resolve_proof_file(session, delivery_id, proof_id)
+    audit_service.record_standalone(
+        session, AuditAction.PROOF_FILE_VIEWED, actor_id=actor_id,
+        target_type="delivery", target_id=delivery_id, details={"proof_id": proof_id},
+    )
+    return result

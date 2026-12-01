@@ -63,8 +63,11 @@ def list_driver_assignments(
     return assignment_service.list_for_driver(session, driver_id, params)
 
 
-@router.get("/{driver_id}/locations", dependencies=[Depends(require_staff)])
+@router.get("/{driver_id}/locations")
 def list_driver_locations(
-    driver_id: int, params: Annotated[LocationHistoryParams, Query()], session: SessionDep
+    driver_id: int,
+    params: Annotated[LocationHistoryParams, Query()],
+    session: SessionDep,
+    staff: StaffDep,
 ) -> Page[LocationRead]:
-    return location_service.list_driver_history(session, driver_id, params)
+    return location_service.list_driver_history(session, driver_id, params, actor_id=staff.id)

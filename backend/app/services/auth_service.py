@@ -2,7 +2,8 @@ import logging
 
 from fastapi import HTTPException, status
 from sqlalchemy.orm import Session
-
+from app.models.enums import AuditAction
+from app.services import audit_service
 from app.core.security import (
     DUMMY_HASH,
     create_access_token,
@@ -36,6 +37,10 @@ def login(session: Session, email: str, password: str, client_ip: str | None = N
 
     if user is None or not password_ok:
         logger.warning("login_failed ip=%s", client_ip)
+        # Seulement le compte visé s'il existe : l'adresse saisie n'est jamais stockée.
+        audit_service.record_standalone(
+            session, AuditAction.LOGIN_FAILED, actor_id=user.id if user else None
+        )
         raise HTTPException(
             status_code=status.HTTP_401_UNAUTHORIZED,
             detail="Incorrect email or password",
@@ -43,9 +48,11 @@ def login(session: Session, email: str, password: str, client_ip: str | None = N
         )
     if not user.is_active:
         logger.warning("login_inactive user_id=%s ip=%s", user.id, client_ip)
+        audit_service.record_standalone(session, AuditAction.LOGIN_INACTIVE, actor_id=user.id)
         raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Inactive account")
 
     logger.info("login_success user_id=%s ip=%s", user.id, client_ip)
+    audit_service.record(session, AuditAction.LOGIN_SUCCESS, actor_id=user.id)
     return _issue_tokens(session, user)
 
 
@@ -68,6 +75,9 @@ def refresh(session: Session, refresh_token: str) -> Token:
         # Jeton déjà utilisé ou révoqué : possible vol, on coupe toutes les sessions.
         logger.warning("refresh_reuse_detected user_id=%s", stored.user_id)
         refresh_token_repository.revoke_all_for_user(session, stored.user_id)
+        audit_service.record(
+            session, AuditAction.REFRESH_REUSE_DETECTED, actor_id=stored.user_id
+        )
         session.commit()
         raise invalid
 
@@ -86,5 +96,6 @@ def logout(session: Session, refresh_token: str) -> None:
     stored = refresh_token_repository.get_by_jti(session, decoded[1])
     if stored is not None and stored.revoked_at is None:
         refresh_token_repository.revoke(stored)
+        audit_service.record(session, AuditAction.LOGOUT, actor_id=stored.user_id)
         session.commit()
         logger.info("logout user_id=%s", stored.user_id)

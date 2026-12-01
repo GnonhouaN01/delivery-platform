@@ -5,6 +5,7 @@ from collections.abc import Mapping
 from contextlib import contextmanager, suppress
 from dataclasses import dataclass
 
+from sqlalchemy import text
 from sqlalchemy.engine import URL, make_url
 from sqlalchemy.exc import ArgumentError
 
@@ -144,5 +145,7 @@ class DatabaseGuard:
 
     def clear_tables(self, engine, metadata):
         with self.verified_transaction(engine) as connection:
+            # Le journal d’audit autorise DELETE uniquement dans cette transaction.
+            connection.execute(text("SET LOCAL app.audit_purge = 'on'"))
             for table in reversed(metadata.sorted_tables):
                 connection.execute(table.delete())

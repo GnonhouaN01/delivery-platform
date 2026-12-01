@@ -8,7 +8,7 @@ from app.models.assignment import Assignment
 from app.models.delivery import Delivery
 from app.models.delivery_proof import DeliveryProof
 from app.models.driver import Driver
-from app.models.enums import DeliveryStatus, DriverStatus, ProofType,NotificationType
+from app.models.enums import AuditAction, DeliveryStatus, DriverStatus, ProofType, NotificationType
 from app.models.user import User
 from app.repositories import assignment_repository, delivery_repository, proof_repository
 from app.repositories.locks import lock_row
@@ -22,7 +22,13 @@ from app.schemas.mission import (
     MissionVehicle,
 )
 from app.schemas.proof import ProofCreate
-from app.services import assignment_service, delivery_workflow, driver_service, notification_service
+from app.services import (
+    assignment_service,
+    audit_service,
+    delivery_workflow,
+    driver_service,
+    notification_service,
+)
 from typing import BinaryIO
 
 from app.integrations import storage
@@ -316,8 +322,12 @@ def get_own_proof_file(
 ) -> tuple[Path, str]:
     driver = driver_service.get_my_driver(session, user)
     delivery = _load_own_delivery(session, driver, delivery_id)  # RG-10
-    return proof_files.resolve_proof_file(session, delivery.id, proof_id)
-
+    result = proof_files.resolve_proof_file(session, delivery.id, proof_id)
+    audit_service.record_standalone(
+        session, AuditAction.PROOF_FILE_VIEWED, actor_id=user.id,
+        target_type="delivery", target_id=delivery.id, details={"proof_id": proof_id},
+    )
+    return result
 
 def _publish_mission_event(delivery: Delivery, driver_id: int) -> None:
     fleet_hub.publish(

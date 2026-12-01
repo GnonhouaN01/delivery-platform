@@ -6,7 +6,7 @@ from fastapi import HTTPException, status
 from sqlalchemy.orm import Session
 
 from app.core.config import get_settings
-from app.models.enums import DeliveryStatus
+from app.models.enums import AuditAction, DeliveryStatus
 from app.models.user import User
 from app.repositories import driver_repository, report_repository, vehicle_repository
 from app.repositories.delivery_repository import LATE_STATUSES
@@ -26,7 +26,7 @@ from app.schemas.report import (
     ReportListParams,
     VehicleStats,
 )
-from app.services import report_exports
+from app.services import audit_service, report_exports
 
 logger = logging.getLogger(__name__)
 
@@ -193,6 +193,21 @@ def export_report(session: Session, user: User, params: ReportExportParams) -> E
         content = report_exports.build_csv(rows, CSV_DELIMITERS[params.delimiter])
         media_type, extension = "text/csv", "csv"
 
+    audit_service.record_standalone(
+        session, AuditAction.REPORT_EXPORTED, actor_id=user.id,
+        details={"format": params.format, "rows": len(rows), "filtered_by": _active_filters(params)},
+    )
     # RG-11 : opération sensible journalisée (UC-14 la versera au journal d'audit).
     logger.info("report_exported user_id=%s format=%s rows=%s", user.id, params.format, len(rows))
     return ExportFile(content, media_type, f"livraisons_{now:%Y-%m-%d}.{extension}")
+
+
+def _active_filters(params: ReportExportParams) -> list[str]:
+    names = {
+        "period": params.date_from or params.date_to,
+        "driver": params.driver_id,
+        "vehicle": params.vehicle_id,
+        "status": params.status,
+        "late_only": params.late_only,
+    }
+    return sorted(name for name, value in names.items() if value)
