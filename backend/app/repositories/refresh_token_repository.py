@@ -12,8 +12,13 @@ def add(session: Session, jti: str, user_id: int, expires_at: datetime) -> Refre
     return token
 
 
-def get_by_jti(session: Session, jti: str) -> RefreshToken | None:
-    return session.scalar(select(RefreshToken).where(RefreshToken.jti == jti))
+def get_by_jti_for_update(session: Session, jti: str) -> RefreshToken | None:
+    return session.scalar(
+        select(RefreshToken)
+        .where(RefreshToken.jti == jti)
+        .with_for_update()
+        .execution_options(populate_existing=True)
+    )
 
 
 def revoke(token: RefreshToken) -> None:

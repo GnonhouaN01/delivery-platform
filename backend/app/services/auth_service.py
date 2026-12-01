@@ -1,4 +1,5 @@
 import logging
+from datetime import UTC, datetime
 
 from fastapi import HTTPException, status
 from sqlalchemy.orm import Session
@@ -67,8 +68,10 @@ def refresh(session: Session, refresh_token: str) -> Token:
         raise invalid
     subject, jti = decoded
 
-    stored = refresh_token_repository.get_by_jti(session, jti)
-    if stored is None or not subject.isdigit() or stored.user_id != int(subject):
+    if not subject.isdigit():
+        raise invalid
+    stored = refresh_token_repository.get_by_jti_for_update(session, jti)
+    if stored is None or stored.user_id != int(subject) or stored.expires_at <= datetime.now(UTC):
         raise invalid
 
     if stored.revoked_at is not None:
@@ -93,7 +96,7 @@ def logout(session: Session, refresh_token: str) -> None:
     decoded = decode_refresh_token(refresh_token)
     if decoded is None:
         return  # idempotent : rien à révoquer
-    stored = refresh_token_repository.get_by_jti(session, decoded[1])
+    stored = refresh_token_repository.get_by_jti_for_update(session, decoded[1])
     if stored is not None and stored.revoked_at is None:
         refresh_token_repository.revoke(stored)
         audit_service.record(session, AuditAction.LOGOUT, actor_id=stored.user_id)
