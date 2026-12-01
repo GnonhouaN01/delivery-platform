@@ -11,6 +11,7 @@ export function errorMessage(error: unknown): string {
     if (error.status === 401) return 'Identifiants incorrects ou session expirée.'
     if (error.status === 403) return 'Vous n’avez pas accès à cette opération.'
     if (error.status === 404) return 'Cette ressource est introuvable.'
+    if (error.status === 409) return 'L’opération est refusée dans l’état actuel. Vérifiez le statut et la disponibilité des ressources.'
     if (error.status === 422) return 'Vérifiez les informations saisies.'
     if (error.status === 429) return 'Trop de tentatives. Réessayez dans quelques instants.'
   }

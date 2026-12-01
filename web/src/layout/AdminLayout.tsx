@@ -22,20 +22,22 @@ export function AdminLayout() {
   const location = useLocation()
   const [menu, setMenu] = useState(false)
   useEffect(() => setMenu(false), [location.pathname])
-  const current = nav.find(item => location.pathname.startsWith(item.path))
+  const driver = user?.role.code === 'DRIVER'
+  const entries = driver ? [{ path: '/missions', label: 'Mes missions', icon: Route }] :
+    nav.filter(item => !item.adminOnly || user?.role.code === 'ADMIN')
+  const current = entries.find(item => location.pathname.startsWith(item.path))
   const initials = user?.nom.trim().split(/\s+/).slice(0, 2).map(name => name[0]).join('').toUpperCase()
-  const entries = nav.filter(item => !item.adminOnly || user?.role.code === 'ADMIN')
 
   return <div className="shell">
     <a href="#contenu" className="skip-link">Aller au contenu</a>
     {menu && <button type="button" aria-label="Fermer la navigation" className="scrim" onClick={() => setMenu(false)} />}
     <aside className={'sidebar ' + (menu ? 'sidebar-open' : '')} id="navigation">
-      <Link className="sidebar-brand" to="/tableau-de-bord" aria-label="Baby Delivery, tableau de bord"><Brand /></Link>
+      <Link className="sidebar-brand" to={driver ? '/missions' : '/tableau-de-bord'} aria-label="Baby Delivery, accueil"><Brand /></Link>
       <button type="button" className="icon-button sidebar-close" onClick={() => setMenu(false)} aria-label="Fermer le menu"><X size={20} /></button>
       <nav aria-label="Navigation principale">
         <span className="nav-group">Pilotage</span>
         {entries.slice(0, 4).map(({ path, label, icon: Icon }) => <NavLink key={path} to={path}><Icon size={19} />{label}</NavLink>)}
-        <span className="nav-group">Gestion</span>
+        {!driver && <span className="nav-group">Gestion</span>}
         {entries.slice(4).map(({ path, label, icon: Icon }) => <NavLink key={path} to={path}><Icon size={19} />{label}</NavLink>)}
       </nav>
       <div className="sidebar-footer"><span className="sidebar-dot" /> Espace de gestion</div>
@@ -48,7 +50,7 @@ export function AdminLayout() {
         </div>
         <div className="top-actions">
           {demo && <span className="demo-label">Démonstration</span>}
-          <Link className="icon-button notification-button" to="/notifications" aria-label="Notifications"><Bell size={20} /></Link>
+          {!driver && <Link className="icon-button notification-button" to="/notifications" aria-label="Notifications"><Bell size={20} /></Link>}
           <details className="profile">
             <summary><span className="avatar">{initials}</span><span className="profile-text"><strong>{user?.nom}</strong><small>{user?.role.libelle}</small></span><ChevronDown size={15} /></summary>
             <div className="profile-menu"><button type="button" onClick={() => void logout()}><LogOut size={16} /> Se déconnecter</button></div>

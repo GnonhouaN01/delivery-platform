@@ -167,6 +167,36 @@ td.customer { color: #263854; font-weight: 600; }
 .eye { width: 32px; height: 32px; border-color: transparent; }
 .sign-in { min-height: 45px; margin-top: 13px; }
 .form-error { padding: 11px; background: #ffedf1; color: #95283c; border-radius: 8px; font-size: 13px; }
+.workflow-grid { display: grid; grid-template-columns: minmax(0, 3fr) minmax(0, 2fr); gap: 18px; align-items: start; }
+.workflow-heading-actions { display: flex; align-items: center; flex-wrap: wrap; gap: 10px; }
+.panel-heading { padding: 17px 20px; border-bottom: 1px solid var(--line); }
+.workflow-form { display: grid; gap: 14px; padding: 18px 20px; }
+.workflow-form fieldset { margin: 0; padding: 0; border: 0; min-width: 0; display: grid; gap: 13px; }
+.workflow-form label { display: grid; gap: 5px; font-size: 13px; font-weight: 600; min-width: 0; }
+.workflow-form input, .workflow-form select, .workflow-form textarea {
+  width: 100%; min-width: 0; border: 1px solid var(--line); border-radius: 8px;
+  padding: 9px 11px; background: white; color: inherit; font: inherit; font-weight: 400;
+}
+.workflow-form textarea { resize: vertical; }
+.form-columns { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
+.field-note { color: var(--muted); font-size: 12px; font-weight: 400; }
+.form-buttons { display: flex; justify-content: flex-end; }
+.form-wide { max-width: 740px; }
+.form-success, .page-notice { padding: 11px; background: #e7f6ef; color: #16513a; border-radius: 8px; font-size: 13px; }
+.page-notice { margin-bottom: 14px; }
+.resource-list { padding: 0; margin: 0; list-style: none; }
+.resource-list li { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; padding: 12px 20px; border-bottom: 1px solid var(--line); font-size: 13px; }
+.resource-list li > div:first-child { flex: 1 1 150px; min-width: 0; overflow-wrap: anywhere; }
+.resource-list small { display: block; margin-top: 3px; color: var(--muted); }
+.actions-stack { display: grid; gap: 14px; }
+.detail-secondary { margin-top: 16px; }
+@media (max-width: 900px) {
+  .workflow-grid { grid-template-columns: minmax(0, 1fr); }
+}
+@media (max-width: 520px) {
+  .form-columns { grid-template-columns: minmax(0, 1fr); }
+  .page-heading { flex-wrap: wrap; }
+}
 .demo-link { border: none; background: none; color: #294ac9; font-size: 13px; font-weight: 670; margin: 19px auto 0; padding: 6px 0; display: flex; align-items: center; gap: 7px; }
 .demo-link:hover { text-decoration: underline; }
 .login-art { margin: 14px 14px 14px 0; border-radius: 24px; padding: 32px; position: relative; overflow: hidden; min-height: 590px; display: grid; place-content: center; text-align: center; color: white;

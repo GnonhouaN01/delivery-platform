@@ -1,6 +1,6 @@
 # Baby Delivery — espace web
 
-Application React et TypeScript pour les administrateurs et gestionnaires. Le lot comprend la connexion, le tableau de bord, la liste des livraisons et le détail d'une livraison. Les autres entrées de navigation ouvrent des pages signalées comme temporaires. Le mode Démonstration est accessible depuis la connexion et affiche uniquement des données simulées.
+Application React et TypeScript pour les administrateurs, les gestionnaires et les chauffeurs. Le personnel peut créer un client et ses adresses, préparer une livraison, l'affecter et suivre son statut. Le chauffeur accède à ses missions et aux actions permises par leur statut. Le mode Démonstration simule le parcours de gestion en mémoire, avec un jeu de données neuf à chaque session.
 
 ## Démarrer en local
 
@@ -32,6 +32,18 @@ Copier `.env.example` vers `.env.local` si la configuration locale doit être ad
 | `GET /api/v1/dashboard/summary` | Totaux, missions par statut, retards et volumes par tranche de dates souhaitées |
 | `GET /api/v1/deliveries` | Liste récente et liste recherchée, filtrée et paginée |
 | `GET /api/v1/deliveries/{id}` | Détail, client, adresses et affectation |
+| `GET, POST /api/v1/customers` et `GET /api/v1/customers/{id}` | Liste, création et fiche client |
+| `GET, POST /api/v1/addresses` | Adresses générales ou rattachées à un client |
+| `GET /api/v1/drivers` et `GET /api/v1/vehicles` | Ressources actives et affectables |
+| `POST /api/v1/deliveries` | Création avec deux adresses distinctes et une date convertie depuis le fuseau du navigateur |
+| `PATCH /api/v1/deliveries/{id}` | Modification lorsque la livraison est en attente ou affectée |
+| `GET /api/v1/deliveries/{id}/history` et `/proofs` | Historique des statuts et liste des preuves |
+| `POST /api/v1/deliveries/{id}/assign`, `/unassign`, `/cancel` | Actions du personnel selon le statut, avec contrôle final côté serveur |
+| `GET /api/v1/missions` et `/missions/{id}` | Consultation des missions personnelles par un chauffeur |
+| `POST /api/v1/missions/{id}/start`, `/fail`, `/complete` | Démarrage et clôture par le chauffeur |
+| `GET, POST /api/v1/missions/{id}/proofs` | Liste des preuves et enregistrement du nom du réceptionnaire |
+
+Le suivi en direct, les rapports, les notifications et le journal d'audit restent en préparation. Le formulaire de preuve couvre le nom du réceptionnaire. Les photos, signatures et téléchargements de fichiers ne sont pas exposés dans l'interface de ce lot.
 
 Le graphique utilise les résumés de sept tranches de dates souhaitées. Il ne représente pas des événements d'exécution horodatés. La liste récente suit le tri de création par défaut.
 

@@ -1,7 +1,7 @@
 import { createContext, useContext, useMemo, useState, type ReactNode } from 'react'
 import { ApiClient } from '../api/client'
 import type { Transport, User } from '../api/types'
-import { demoRequest, demoUser } from '../api/demo'
+import { createDemoRequest, demoUser } from '../api/demo'
 
 interface Auth {
   user: User | null
@@ -17,7 +17,8 @@ const AuthContext = createContext<Auth | null>(null)
 
 export function AuthProvider({ children, apiBase, fetcher }: { children: ReactNode; apiBase?: string; fetcher?: typeof fetch }) {
   const [user, setUser] = useState<User | null>(null)
-  const [demo, setDemo] = useState(false)
+  const [simulation, setSimulation] = useState<Transport | null>(null)
+  const demo = simulation !== null
   const [error, setError] = useState('')
   const client = useMemo(() => new ApiClient(apiBase ?? import.meta.env.VITE_API_BASE_URL ?? '/api/v1', () => {
     setUser(null)
@@ -28,7 +29,7 @@ export function AuthProvider({ children, apiBase, fetcher }: { children: ReactNo
     await client.login(email, password)
     try {
       setUser(await client.request<User>('/auth/me'))
-      setDemo(false)
+      setSimulation(null)
       setError('')
     } catch (cause) {
       await client.logout().catch(() => undefined)
@@ -38,7 +39,7 @@ export function AuthProvider({ children, apiBase, fetcher }: { children: ReactNo
 
   async function logout() {
     setUser(null)
-    setDemo(false)
+    setSimulation(null)
     try {
       if (!demo) await client.logout()
       setError('')
@@ -49,11 +50,11 @@ export function AuthProvider({ children, apiBase, fetcher }: { children: ReactNo
 
   function startDemo() {
     setUser(demoUser)
-    setDemo(true)
+    setSimulation(() => createDemoRequest())
     setError('')
   }
 
-  return <AuthContext.Provider value={{ user, demo, request: demo ? demoRequest : client.request, login, logout, startDemo, error }}>
+  return <AuthContext.Provider value={{ user, demo, request: simulation ?? client.request, login, logout, startDemo, error }}>
     {children}
   </AuthContext.Provider>
 }

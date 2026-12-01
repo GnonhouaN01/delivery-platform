@@ -29,7 +29,8 @@ export function LoginPage() {
     }
   }
 
-  if (auth.user) return <Navigate to={auth.demo ? '/tableau-de-bord' : redirect} replace />
+  if (auth.user) return <Navigate to={auth.demo ? '/tableau-de-bord' :
+    auth.user.role.code === 'DRIVER' && !intended ? '/missions' : redirect} replace />
 
   return <div className="login-shell">
     <section className="login-form-side">
