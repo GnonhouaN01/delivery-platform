@@ -190,8 +190,32 @@ td.customer { color: #263854; font-weight: 600; }
 .resource-list small { display: block; margin-top: 3px; color: var(--muted); }
 .actions-stack { display: grid; gap: 14px; }
 .detail-secondary { margin-top: 16px; }
+.supervision-grid { grid-template-columns: minmax(0, 3fr) minmax(280px, 2fr); }
+.fleet-map { position: relative; z-index: 0; height: clamp(285px, 52vh, 570px); background-color: #eef3f9; background-image: linear-gradient(#dce5f2 1px, transparent 1px), linear-gradient(90deg, #dce5f2 1px, transparent 1px); background-size: 36px 36px; }
+.map-note, .feedback { margin: 12px 18px; }
+.map-note { color: var(--muted); font-size: 12px; }
+.supervision-toolbar { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 15px; padding: 12px 18px; border-bottom: 1px solid var(--line); font-size: 13px; }
+.supervision-toolbar label { display: flex; align-items: center; flex-wrap: wrap; gap: 6px; }
+.supervision-toolbar select { padding: 6px; border: 1px solid var(--line); border-radius: 7px; color: inherit; background: white; font: inherit; }
+.supervision-filters { display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); gap: 12px; }
+.workflow-form .check-filter { display: flex; align-items: center; align-self: end; min-height: 36px; }
+.workflow-form input[type="checkbox"] { width: auto; }
+.notification-button { position: relative; }
+.notification-count { position: absolute; top: -5px; right: -7px; min-width: 18px; padding: 2px 3px; border-radius: 12px; background: #315ff5; color: white; font-size: 10px; line-height: 14px; text-align: center; }
+.unread-row { background: #f3f6ff; }
+.audit-details { margin-top: 8px; }
+.audit-details summary { cursor: pointer; color: var(--blue); }
+.audit-details dl { margin: 7px 0 0; }
+.audit-details dl div { display: flex; flex-wrap: wrap; gap: 4px 8px; }
+.audit-details dt { color: var(--muted); }
+.audit-details dd { margin: 0; }
+.report-chart { padding: 16px 20px; display: grid; gap: 8px; }
+.report-chart ul { display: grid; gap: 9px; list-style: none; padding: 0; }
+.report-chart li { display: grid; grid-template-columns: 88px minmax(0, 1fr) 40px; gap: 10px; align-items: center; font-size: 13px; }
+.report-meter { height: 10px; border-radius: 6px; overflow: hidden; background: #eef2f9; }
+.report-meter i { display: block; height: 100%; background: var(--blue); border-radius: inherit; }
 @media (max-width: 900px) {
-  .workflow-grid { grid-template-columns: minmax(0, 1fr); }
+  .workflow-grid, .supervision-grid { grid-template-columns: minmax(0, 1fr); }
 }
 @media (max-width: 520px) {
   .form-columns { grid-template-columns: minmax(0, 1fr); }
@@ -242,7 +266,7 @@ td.customer { color: #263854; font-weight: 600; }
   .topbar { padding: 0 12px; min-height: 58px; }
   .content { padding: 20px 12px; }
   .breadcrumb { gap: 6px; }.top-actions { gap: 7px; }
-  .breadcrumb > span, .profile-text, .profile summary > svg, .notification-button { display: none; }
+  .breadcrumb > span, .profile-text, .profile summary > svg { display: none; }
   .page-heading { align-items: flex-start; }.page-heading h1 { font-size: 25px; }
   .date-chip { display: none; }
   .metric { display: block; min-height: 122px; }.metric h3 { margin-top: 7px; }

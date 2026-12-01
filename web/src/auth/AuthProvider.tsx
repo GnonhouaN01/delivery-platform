@@ -7,6 +7,8 @@ interface Auth {
   user: User | null
   demo: boolean
   request: Transport
+  base: string
+  download: ApiClient['download']
   error: string
   login: (email: string, password: string) => Promise<void>
   logout: () => Promise<void>
@@ -20,10 +22,11 @@ export function AuthProvider({ children, apiBase, fetcher }: { children: ReactNo
   const [simulation, setSimulation] = useState<Transport | null>(null)
   const demo = simulation !== null
   const [error, setError] = useState('')
-  const client = useMemo(() => new ApiClient(apiBase ?? import.meta.env.VITE_API_BASE_URL ?? '/api/v1', () => {
+  const base = apiBase ?? import.meta.env.VITE_API_BASE_URL ?? '/api/v1'
+  const client = useMemo(() => new ApiClient(base, () => {
     setUser(null)
     setError('Votre session a expiré. Connectez-vous à nouveau.')
-  }, fetcher), [apiBase, fetcher])
+  }, fetcher), [base, fetcher])
 
   async function login(email: string, password: string) {
     await client.login(email, password)
@@ -54,7 +57,7 @@ export function AuthProvider({ children, apiBase, fetcher }: { children: ReactNo
     setError('')
   }
 
-  return <AuthContext.Provider value={{ user, demo, request: simulation ?? client.request, login, logout, startDemo, error }}>
+  return <AuthContext.Provider value={{ user, demo, base, request: simulation ?? client.request, download: client.download, login, logout, startDemo, error }}>
     {children}
   </AuthContext.Provider>
 }

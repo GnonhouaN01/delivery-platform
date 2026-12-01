@@ -1,4 +1,5 @@
 import { ApiError } from './client'
+import type { AuditEntry, Notification, NotificationPage, ReportRow } from './supervision'
 import { statuses, type Address, type Customer, type DashboardSummary, type Delivery, type DeliveryStatus, type Driver, type History, type Page, type Transport, type User, type Vehicle } from './types'
 
 export const demoUser: User = {
@@ -45,6 +46,14 @@ export function createDemoRequest(): Transport {
     id: index + 1, immatriculation, marque: 'Renault', modele: 'Kangoo', capacity_kg: 650, is_assignable: true,
   }))
   const histories = new Map<number, History[]>()
+  const notifications: Notification[] = [
+    { id: 1, type: 'DELIVERY_LATE', titre: 'Livraison à surveiller', message: 'Notification d’exemple du mode Démonstration.',
+      delivery_id: dataset.find(row => row.status === 'EN_COURS')?.id ?? null, read_at: null, created_at: new Date().toISOString() },
+  ]
+  const audit: AuditEntry[] = [{
+    id: 1, created_at: new Date().toISOString(), action: 'LOGIN_SUCCESS', actor_id: demoUser.id,
+    target_type: null, target_id: null, details: {}, request_id: null,
+  }]
   function transition(row: Delivery, status: DeliveryStatus, assignment: Delivery['assignment'], motif: string | null) {
     const previous = histories.get(row.id) ?? []
     histories.set(row.id, [...previous, { id: previous.length + 1, old_status: row.status, new_status: status,
@@ -65,6 +74,58 @@ export function createDemoRequest(): Transport {
     const active = (id: number, kind: 'driver' | 'vehicle') => deliveries.some(row =>
       (row.status === 'AFFECTEE' || row.status === 'EN_COURS') && row.assignment?.[kind].id === id)
     const conflict = () => new ApiError(409, 'Invalid demo state')
+    const hasDate = (date: string) => {
+      const from = url.searchParams.get('date_from')
+      const to = url.searchParams.get('date_to')
+      return (!from || Date.parse(date) >= Date.parse(from)) && (!to || Date.parse(date) <= Date.parse(to))
+    }
+    const filtersDelivery = (item: Delivery) => {
+      const driver = url.searchParams.get('driver_id')
+      const vehicle = url.searchParams.get('vehicle_id')
+      return hasDate(item.date_souhaitee) && (!driver || String(item.assignment?.driver.id) === driver)
+        && (!vehicle || String(item.assignment?.vehicle.id) === vehicle)
+    }
+    const late = (item: Delivery) => ['EN_ATTENTE', 'AFFECTEE', 'EN_COURS'].includes(item.status)
+      && Date.parse(item.date_souhaitee) < Date.now()
+
+    if (url.pathname === '/notifications') {
+      const unread = url.searchParams.get('unread_only') === 'true'
+      const type = url.searchParams.get('type')
+      const page: NotificationPage = {
+        ...paged(notifications.filter(item => (!unread || !item.read_at) && (!type || item.type === type))),
+        unread_count: notifications.filter(item => !item.read_at).length,
+      }
+      return page as T
+    }
+    if (url.pathname === '/notifications/read-all' && method === 'POST') {
+      const unread = notifications.filter(item => !item.read_at)
+      unread.forEach(row => { row.read_at = new Date().toISOString() })
+      return { updated: unread.length } as T
+    }
+    const notificationId = /^\/notifications\/(\d+)\/read$/.exec(url.pathname)?.[1]
+    if (notificationId && method === 'PATCH') {
+      const row = notifications.find(item => String(item.id) === notificationId)
+      if (!row) throw new ApiError(404, 'Not Found')
+      row.read_at ??= new Date().toISOString()
+      return row as T
+    }
+    if (url.pathname === '/audit-logs') {
+      const fields = ['action', 'actor_id', 'target_type', 'target_id'] as const
+      return paged(audit.filter(item => hasDate(item.created_at)
+        && fields.every(field => !url.searchParams.has(field) || String(item[field]) === url.searchParams.get(field)))) as T
+    }
+    if (url.pathname === '/reports/deliveries') {
+      const status = url.searchParams.get('status')
+      const lateOnly = url.searchParams.get('late_only') === 'true'
+      const rows: ReportRow[] = deliveries.filter(item => filtersDelivery(item) && (!status || status === item.status)
+        && (!lateOnly || late(item))).map(item => ({
+        delivery_id: item.id, reference: item.reference, status: item.status, date_souhaitee: item.date_souhaitee,
+        driver_nom: item.assignment?.driver.user.nom ?? null, vehicle_plate: item.assignment?.vehicle.immatriculation ?? null,
+        started_at: item.assignment?.started_at ?? null, ended_at: item.assignment?.ended_at ?? null,
+        is_late: late(item), delay_minutes: late(item) ? Math.floor((Date.now() - Date.parse(item.date_souhaitee)) / 60_000) : null, motif: null,
+      }))
+      return paged(rows) as T
+    }
 
     if (url.pathname === '/customers') {
       if (method === 'POST') {
@@ -148,12 +209,12 @@ export function createDemoRequest(): Transport {
     if (url.pathname === '/dashboard/summary') {
       const date_from = url.searchParams.get('date_from')
       const date_to = url.searchParams.get('date_to')
-      const rows = deliveries.filter(item => (!date_from || item.date_souhaitee >= date_from) && (!date_to || item.date_souhaitee <= date_to))
+      const rows = deliveries.filter(filtersDelivery)
       const by_status = Object.fromEntries(statuses.map(status => [status, rows.filter(row => row.status === status).length])) as Record<DeliveryStatus, number>
       const summary: DashboardSummary = {
         generated_at: new Date().toISOString(), period: { date_from, date_to },
-        deliveries: { total: rows.length, by_status, late: rows.filter(row => row.status === 'EN_COURS' && new Date(row.date_souhaitee).getTime() < Date.now()).length },
-        success_rate_percent: null,
+        deliveries: { total: rows.length, by_status, late: rows.filter(late).length },
+        success_rate_percent: by_status.LIVREE + by_status.ECHEC ? Math.round(1000 * by_status.LIVREE / (by_status.LIVREE + by_status.ECHEC)) / 10 : null,
       }
       return summary as T
     }

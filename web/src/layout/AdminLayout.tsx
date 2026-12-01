@@ -1,8 +1,11 @@
-import { useEffect, useState } from 'react'
+import { useCallback, useEffect, useState } from 'react'
 import { Bell, Building2, ChartNoAxesCombined, ChevronDown, ClipboardList, LayoutDashboard, LogOut, MapPin, Menu, Package, Route, Truck, UsersRound, X } from 'lucide-react'
 import { Link, NavLink, Outlet, useLocation } from 'react-router-dom'
 import { useAuth } from '../auth/AuthProvider'
+import { useRealtime } from '../auth/RealtimeProvider'
+import { useInterval } from '../components/supervision'
 import { Brand } from '../components/ui'
+import type { NotificationPage } from '../api/supervision'
 
 export const nav = [
   { path: '/tableau-de-bord', label: 'Tableau de bord', icon: LayoutDashboard },
@@ -18,12 +21,25 @@ export const nav = [
 ]
 
 export function AdminLayout() {
-  const { user, demo, logout } = useAuth()
+  const { user, demo, logout, request } = useAuth()
+  const { unreadRevision } = useRealtime()
+  const [unread, setUnread] = useState<number | null>(null)
+  const [poll, setPoll] = useState(0)
+  const loadCount = useCallback((signal: AbortSignal) => request<NotificationPage>('/notifications?limit=1', { signal }), [request])
+  useEffect(() => {
+    const controller = new AbortController()
+    void loadCount(controller.signal).then(page => {
+      if (!controller.signal.aborted && Number.isSafeInteger(page.unread_count)) setUnread(page.unread_count)
+    }).catch(() => { if (!controller.signal.aborted) setUnread(null) })
+    return () => controller.abort()
+  }, [loadCount, unreadRevision, poll])
+  useInterval(() => { if (!document.hidden) setPoll(value => value + 1) }, demo ? null : 30_000)
   const location = useLocation()
   const [menu, setMenu] = useState(false)
   useEffect(() => setMenu(false), [location.pathname])
   const driver = user?.role.code === 'DRIVER'
-  const entries = driver ? [{ path: '/missions', label: 'Mes missions', icon: Route }] :
+  const entries = driver ? [{ path: '/missions', label: 'Mes missions', icon: Route },
+    { path: '/notifications', label: 'Notifications', icon: Bell }] :
     nav.filter(item => !item.adminOnly || user?.role.code === 'ADMIN')
   const current = entries.find(item => location.pathname.startsWith(item.path))
   const initials = user?.nom.trim().split(/\s+/).slice(0, 2).map(name => name[0]).join('').toUpperCase()
@@ -50,7 +66,10 @@ export function AdminLayout() {
         </div>
         <div className="top-actions">
           {demo && <span className="demo-label">Démonstration</span>}
-          {!driver && <Link className="icon-button notification-button" to="/notifications" aria-label="Notifications"><Bell size={20} /></Link>}
+          <Link className="icon-button notification-button" to="/notifications"
+            aria-label={unread === null ? 'Notifications' : 'Notifications, ' + unread + ' non lues'}>
+            <Bell size={20} />{!!unread && <span className="notification-count" aria-hidden="true">{unread > 99 ? '99+' : unread}</span>}
+          </Link>
           <details className="profile">
             <summary><span className="avatar">{initials}</span><span className="profile-text"><strong>{user?.nom}</strong><small>{user?.role.libelle}</small></span><ChevronDown size={15} /></summary>
             <div className="profile-menu"><button type="button" onClick={() => void logout()}><LogOut size={16} /> Se déconnecter</button></div>

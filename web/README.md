@@ -43,7 +43,24 @@ Copier `.env.example` vers `.env.local` si la configuration locale doit être ad
 | `POST /api/v1/missions/{id}/start`, `/fail`, `/complete` | Démarrage et clôture par le chauffeur |
 | `GET, POST /api/v1/missions/{id}/proofs` | Liste des preuves et enregistrement du nom du réceptionnaire |
 
-Le suivi en direct, les rapports, les notifications et le journal d'audit restent en préparation. Le formulaire de preuve couvre le nom du réceptionnaire. Les photos, signatures et téléchargements de fichiers ne sont pas exposés dans l'interface de ce lot.
+Le formulaire de preuve couvre le nom du réceptionnaire. Les photos, signatures et téléchargements de fichiers restent hors du périmètre web actuel.
+
+## Supervision
+
+| Écran | Accès | Routes sous `/api/v1` |
+|---|---|---|
+| Suivi en direct | Administrateur, gestionnaire | `GET /fleet/locations?include_stale=true`, `GET /deliveries?status=EN_COURS`, `POST /ws/ticket`, WebSocket `/ws/fleet?ticket=…` |
+| Notifications | Tous les rôles authentifiés pour leurs propres notifications | `GET /notifications`, `PATCH /notifications/{id}/read`, `POST /notifications/read-all` |
+| Rapports | Administrateur, gestionnaire | `GET /dashboard/summary`, `GET /reports/deliveries`, `GET /reports/deliveries/export` |
+| Journal d’audit | Administrateur | `GET /audit-logs` |
+
+Le suivi affiche la dernière position d'une mission en cours. Une mission peut rester sans position. L'état « Position ancienne » utilise le seuil transmis par le serveur et évolue même quand aucun nouvel événement GPS n'arrive. Lors d'une coupure, le navigateur redemande un ticket de connexion avec un délai progressif et rafraîchit aussi les positions par HTTP. Il utilise un seul WebSocket pour les mises à jour de la flotte et les notifications du personnel. Le chauffeur reçoit ses notifications par HTTP, avec un rafraîchissement toutes les 30 secondes dans un onglet visible. En production, le proxy doit transmettre l'upgrade WebSocket et FastAPI doit autoriser l'origine frontend si sa liste d'origines est activée. Éviter de journaliser la chaîne de requête de l'upgrade, qui contient le ticket temporaire à usage unique.
+
+La carte [Leaflet](https://leafletjs.com/reference-1.9.4.html) permet de zoomer, de se déplacer et de centrer un marqueur par mission. Sans service de tuiles, une grille affiche les marqueurs géoréférencés. Pour afficher le fond approuvé par l'organisation, renseigner `VITE_FLEET_TILE_URL` (gabarit `{z}/{x}/{y}`) et `VITE_FLEET_TILE_ATTRIBUTION` dans `.env.local`. Le fournisseur peut déduire la zone affichée à partir des tuiles demandées. Utiliser un service de confiance ou interne et garder les variables Vite dépourvues de secrets.
+
+La synthèse agrège les statuts selon la date souhaitée, le chauffeur et le véhicule. Les filtres de statut et de retard s'appliquent au tableau et aux exports. Ces derniers téléchargent les fichiers CSV/PDF produits par FastAPI, avec le séparateur CSV choisi dans l'interface. Le journal affiche l'identifiant d'auteur, la cible et les détails projetés par l'API. Les adresses IP et le JSON brut ne sont pas affichés.
+
+Le mode Démonstration utilise des notifications, rapports et événements d'audit fictifs en mémoire. Il ne crée aucune position GPS, ne demande aucun ticket WebSocket et ne produit aucun fichier d'export.
 
 Le graphique utilise les résumés de sept tranches de dates souhaitées. Il ne représente pas des événements d'exécution horodatés. La liste récente suit le tri de création par défaut.
 

@@ -12,6 +12,7 @@ export function errorMessage(error: unknown): string {
     if (error.status === 403) return 'Vous n’avez pas accès à cette opération.'
     if (error.status === 404) return 'Cette ressource est introuvable.'
     if (error.status === 409) return 'L’opération est refusée dans l’état actuel. Vérifiez le statut et la disponibilité des ressources.'
+    if (error.status === 413) return 'Ce rapport dépasse la limite d’export. Réduisez la période ou ajoutez des filtres.'
     if (error.status === 422) return 'Vérifiez les informations saisies.'
     if (error.status === 429) return 'Trop de tentatives. Réessayez dans quelques instants.'
   }
@@ -24,6 +25,7 @@ interface Session {
 }
 
 const unauthorized = () => new ApiError(401, 'Session expirée')
+const json = <T,>(response: Response): Promise<T> => response.status === 204 ? Promise.resolve(undefined as T) : response.json()
 
 export class ApiClient {
   private session: Session | null = null
@@ -34,21 +36,21 @@ export class ApiClient {
     private readonly transport: typeof fetch = (...args) => fetch(...args),
   ) {}
 
-  private async raw<T>(path: string, init?: RequestInit, accessToken?: string): Promise<T> {
+  private async raw(path: string, init?: RequestInit, accessToken?: string): Promise<Response> {
     const headers = new Headers(init?.headers)
-    headers.set('Accept', 'application/json')
+    if (!headers.has('Accept')) headers.set('Accept', 'application/json')
     if (accessToken) headers.set('Authorization', 'Bearer ' + accessToken)
     const response = await this.transport(this.base.replace(/\/$/, '') + path, {
       ...init, headers, cache: 'no-store', redirect: 'error',
     })
     if (!response.ok) throw new ApiError(response.status, response.statusText)
-    return response.status === 204 ? undefined as T : response.json()
+    return response
   }
 
   async login(email: string, password: string) {
-    const tokens = await this.raw<Tokens>('/auth/login', {
+    const tokens = await this.raw('/auth/login', {
       method: 'POST', body: new URLSearchParams({ username: email, password }),
-    })
+    }).then(json<Tokens>)
     this.session = { tokens }
   }
 
@@ -63,11 +65,11 @@ export class ApiClient {
     if (session.rotation) return session.rotation
     if (session.tokens.access_token !== rejected) return Promise.resolve(session.tokens)
 
-    session.rotation = this.raw<Tokens>('/auth/refresh', {
+    session.rotation = this.raw('/auth/refresh', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ refresh_token: session.tokens.refresh_token }),
-    }).then(tokens => {
+    }).then(json<Tokens>).then(tokens => {
       session.tokens = tokens
       return tokens
     }).catch(() => {
@@ -80,19 +82,19 @@ export class ApiClient {
     return session.rotation
   }
 
-  request = async <T>(path: string, init?: RequestInit): Promise<T> => {
+  private async authenticated(path: string, init?: RequestInit): Promise<Response> {
     const session = this.session
     if (!session) throw unauthorized()
     const accessToken = session.tokens.access_token
     try {
-      return await this.raw<T>(path, init, accessToken)
+      return await this.raw(path, init, accessToken)
     } catch (error) {
       if (!(error instanceof ApiError) || error.status !== 401 || init?.signal?.aborted) throw error
       if (this.session !== session) throw unauthorized()
       const tokens = await this.refresh(session, accessToken)
       if (this.session !== session || init?.signal?.aborted) throw unauthorized()
       try {
-        return await this.raw<T>(path, init, tokens.access_token)
+        return await this.raw(path, init, tokens.access_token)
       } catch (retryError) {
         if (retryError instanceof ApiError && retryError.status === 401) this.loseSession(session)
         throw retryError
@@ -100,12 +102,17 @@ export class ApiClient {
     }
   }
 
+  request = <T>(path: string, init?: RequestInit) => this.authenticated(path, init).then(json<T>)
+
+  download = (path: string, mime: string, signal?: AbortSignal) =>
+    this.authenticated(path, { headers: { Accept: mime }, signal })
+
   async logout() {
     const session = this.session
     if (!session) return
     this.session = null
     const tokens = session.rotation ? await session.rotation : session.tokens
-    await this.raw<void>('/auth/logout', {
+    await this.raw('/auth/logout', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ refresh_token: tokens.refresh_token }),

@@ -1,7 +1,8 @@
 import { Construction } from 'lucide-react'
 import { Link, Navigate, Outlet, Route, Routes, useLocation } from 'react-router-dom'
 import { useAuth } from './auth/AuthProvider'
-import { AdminLayout, nav } from './layout/AdminLayout'
+import { AdminLayout } from './layout/AdminLayout'
+import { RealtimeProvider } from './auth/RealtimeProvider'
 import { DashboardPage } from './pages/DashboardPage'
 import { DeliveriesPage } from './pages/DeliveriesPage'
 import { DeliveryDetailsPage } from './pages/DeliveryDetailsPage'
@@ -10,6 +11,10 @@ import { AddressesPage, CustomersPage } from './pages/CustomersPage'
 import { ResourcesPage } from './pages/ResourcesPage'
 import { MissionPage, MissionsPage } from './pages/MissionsPage'
 import { LoginPage } from './pages/LoginPage'
+import { AuditPage } from './pages/AuditPage'
+import { MonitoringPage } from './pages/MonitoringPage'
+import { NotificationsPage } from './pages/NotificationsPage'
+import { ReportsPage } from './pages/ReportsPage'
 
 function Protected() {
   const { user, logout } = useAuth()
@@ -22,12 +27,14 @@ function Protected() {
   return <Outlet />
 }
 
-function RoleGate({ role }: { role: 'staff' | 'driver' }) {
+function RoleGate({ role }: { role: 'staff' | 'driver' | 'admin' }) {
   const code = useAuth().user?.role.code
   const driver = code === 'DRIVER'
-  if ((role === 'driver' && driver) || (role === 'staff' && (code === 'MANAGER' || code === 'ADMIN'))) return <Outlet />
+  if ((role === 'driver' && driver) || (role === 'staff' && (code === 'MANAGER' || code === 'ADMIN'))
+    || (role === 'admin' && code === 'ADMIN')) return <Outlet />
   return <div className="panel state" role="alert"><strong>Accès réservé</strong>
-    <p>{driver ? 'Les fonctions de gestion sont réservées au personnel.' : 'Les missions personnelles sont réservées aux chauffeurs.'}</p>
+    <p>{role === 'admin' ? 'Le journal d’audit est réservé aux administrateurs.'
+      : driver ? 'Les fonctions de gestion sont réservées au personnel.' : 'Les missions personnelles sont réservées aux chauffeurs.'}</p>
     <Link to={driver ? '/missions' : '/affectations'} className="button primary">{driver ? 'Mes missions' : 'Voir les affectations'}</Link>
   </div>
 }
@@ -36,19 +43,15 @@ function Home() {
   return <Navigate to={useAuth().user?.role.code === 'DRIVER' ? '/missions' : '/tableau-de-bord'} replace />
 }
 
-function Placeholder({ title, adminOnly }: { title: string; adminOnly?: boolean }) {
-  const { user } = useAuth()
-  return <><div className="page-heading"><h1>{title}</h1></div><div className="panel state">
-    {adminOnly && user?.role.code !== 'ADMIN' ? <strong>Accès réservé aux administrateurs.</strong> :
-      <><Construction size={30} /><strong>Page en préparation</strong><span>Ce module sera disponible dans un prochain lot.</span></>}
-  </div></>
+function NotFound() {
+  return <div className="panel state"><Construction size={30} /><h1>Page introuvable</h1><Link to="/">Retour à l’accueil</Link></div>
 }
 
 export function App() {
   return <Routes>
     <Route path="/connexion" element={<LoginPage />} />
     <Route element={<Protected />}>
-      <Route element={<AdminLayout />}>
+      <Route element={<RealtimeProvider><AdminLayout /></RealtimeProvider>}>
         <Route index element={<Home />} />
         <Route element={<RoleGate role="staff" />}>
           <Route path="/tableau-de-bord" element={<DashboardPage />} />
@@ -62,14 +65,16 @@ export function App() {
           <Route path="/clients/:id/adresses" element={<AddressesPage />} />
           <Route path="/chauffeurs" element={<ResourcesPage kind="drivers" />} />
           <Route path="/vehicules" element={<ResourcesPage kind="vehicles" />} />
-          {nav.filter(item => ['/suivi', '/rapports', '/notifications', '/audit'].includes(item.path)).map(item =>
-            <Route path={item.path} key={item.path} element={<Placeholder title={item.label} adminOnly={item.adminOnly} />} />)}
+          <Route path="/suivi" element={<MonitoringPage />} />
+          <Route path="/rapports" element={<ReportsPage />} />
         </Route>
+        <Route path="/notifications" element={<NotificationsPage />} />
+        <Route element={<RoleGate role="admin" />}><Route path="/audit" element={<AuditPage />} /></Route>
         <Route element={<RoleGate role="driver" />}>
           <Route path="/missions" element={<MissionsPage />} />
           <Route path="/missions/:id" element={<MissionPage />} />
         </Route>
-        <Route path="*" element={<Placeholder title="Page introuvable" />} />
+        <Route path="*" element={<NotFound />} />
       </Route>
     </Route>
   </Routes>
