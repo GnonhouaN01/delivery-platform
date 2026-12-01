@@ -1,0 +1,30 @@
+{
+  "expo": {
+    "name": "Baby Delivery",
+    "slug": "baby-delivery-driver",
+    "version": "0.1.0",
+    "orientation": "portrait",
+    "userInterfaceStyle": "light",
+    "android": {
+      "package": "com.babydelivery.driver",
+      "blockedPermissions": [
+        "android.permission.ACCESS_BACKGROUND_LOCATION",
+        "android.permission.FOREGROUND_SERVICE_LOCATION",
+        "android.permission.RECORD_AUDIO"
+      ]
+    },
+    "plugins": [
+      "expo-secure-store",
+      ["expo-location", {
+        "isAndroidBackgroundLocationEnabled": false,
+        "isAndroidForegroundServiceEnabled": false,
+        "locationWhenInUsePermission": "Autoriser Baby Delivery à partager la position pendant une mission."
+      }],
+      ["expo-image-picker", {
+        "cameraPermission": "Autoriser Baby Delivery à prendre une photo de preuve.",
+        "microphonePermission": false,
+        "photosPermission": false
+      }]
+    ]
+  }
+}
