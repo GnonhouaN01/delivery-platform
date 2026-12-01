@@ -20,7 +20,7 @@ class Delivery(Base):
     # RG-01 : référence unique calculée par la base à partir de l'identifiant.
     reference: Mapped[str] = mapped_column(
         String(20),
-        Computed("'LIV-' || lpad(CAST(id AS TEXT), 6, '0')", persisted=True),
+        Computed("'LIV-' || lpad(id::text, greatest(6, length(id::text)), '0')", persisted=True),
         unique=True,
     )
     customer_id: Mapped[int] = mapped_column(ForeignKey("customers.id"), index=True)

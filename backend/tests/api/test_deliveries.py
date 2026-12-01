@@ -1,4 +1,4 @@
-import re
+import logging
 from datetime import UTC, datetime
 
 import pytest
@@ -24,16 +24,23 @@ def payload(create_customer, create_address):
     }
 
 
-def test_manager_creates_delivery(client, manager_headers, payload):
+def test_manager_creates_delivery(client, manager_headers, payload, caplog):
+    caplog.set_level(logging.INFO, logger="app.services.delivery_service")
     response = client.post(DELIVERIES, json=payload, headers=manager_headers)
     assert response.status_code == 201
     body = response.json()
-    assert re.fullmatch(r"LIV-\d{6}", body["reference"])
+    assert body["reference"] == f"LIV-{body['id']:06d}"
     assert body["status"] == "EN_ATTENTE"
     assert body["customer"]["id"] == payload["customer_id"]
     assert body["pickup_address"]["libelle"] == "Dépôt"
     assert body["destination_address"]["libelle"] == "Domicile"
     assert body["consignes"] == "Sonner deux fois"
+    assert any(
+        record.name == "app.services.delivery_service"
+        and record.msg == "delivery_created actor_id=%s delivery_id=%s"
+        and record.args[1] == body["id"]
+        for record in caplog.records
+    )
 
     history = client.get(f"{DELIVERIES}/{body['id']}/history", headers=manager_headers).json()
     assert len(history) == 1
