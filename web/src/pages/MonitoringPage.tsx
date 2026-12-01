@@ -3,7 +3,7 @@ import { Link } from 'react-router-dom'
 import { useAuth } from '../auth/AuthProvider'
 import { useRealtime } from '../auth/RealtimeProvider'
 import { isStale, timedPosition } from '../api/realtime'
-import type { FleetSnapshot } from '../api/supervision'
+import type { FleetPosition, FleetSnapshot } from '../api/supervision'
 import type { Delivery } from '../api/types'
 import { catalog } from '../api/workflow'
 import { FleetMap } from '../components/FleetMap'
@@ -14,7 +14,7 @@ import { PanelHeading } from '../components/workflow'
 export function MonitoringPage() {
   const { request, demo } = useAuth()
   const { fleet, staleAfter, connection, missionRevision } = useRealtime()
-  const [selected, setSelected] = useState<{ driver: number } | null>(null)
+  const [selected, setSelected] = useState<FleetPosition | null>(null)
   const [expiryTick, expire] = useState(0)
   const [data, setData] = useState<{ snapshot: FleetSnapshot; missions: Delivery[]; fetched: number }>()
   const [error, setError] = useState<unknown>()
@@ -101,7 +101,8 @@ export function MonitoringPage() {
                 : <small>Aucune position reçue.</small>}
             </div>
               {position && <><span className={'badge ' + (stale ? 'status-en_attente' : 'status-livree')}>{stale ? 'Position ancienne' : 'Position récente'}</span>
-                <button type="button" className="button secondary" onClick={() => setSelected({ driver: position.driver_id })}>Centrer</button></>}
+                <button type="button" className="button secondary" aria-label={'Centrer ' + delivery.reference}
+                  onClick={() => setSelected({ ...position })}>Centrer</button></>}
             </li>)}</ul>
           : <Empty>Aucune mission en cours.</Empty>)}
       </section>

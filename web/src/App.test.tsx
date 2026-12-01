@@ -98,7 +98,8 @@ describe('application web', () => {
 
   it('lets a driver start their mission and submit a recipient proof using the mission routes', async () => {
     const sample = await demoRequest<{ items: Array<object> }>('/deliveries?limit=1')
-    const proof = { id: 1, type: 'RECIPIENT_NAME', recipient_name: 'Réception QA', created_at: new Date().toISOString() }
+    const proof = { id: 1, delivery_id: 1, type: 'RECIPIENT_NAME', recipient_name: 'Réception QA', content_type: null,
+      size_bytes: null, has_file: false, created_by_id: 1, created_at: new Date().toISOString() }
     let status = 'AFFECTEE'
     let proofs: typeof proof[] = []
     const fetcher = vi.fn(async (input: string | URL | Request, init?: RequestInit) => {

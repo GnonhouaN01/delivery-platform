@@ -3,6 +3,7 @@ import { Link, useParams } from 'react-router-dom'
 import type { Mission, Page, Proof } from '../api/types'
 import { useAuth } from '../auth/AuthProvider'
 import { Badge, Empty, ErrorState, Loading, useRemote } from '../components/ui'
+import { ProofPanel, ProofUpload } from '../components/Proofs'
 import { AsyncForm, FormError, Pagination, PanelHeading, value } from '../components/workflow'
 import { dateLabel } from '../api/delivery'
 import { pagePath, post } from '../api/workflow'
@@ -31,20 +32,23 @@ export function MissionPage() {
   const { id } = useParams()
   const { request } = useAuth()
   const [notice, setNotice] = useState('')
+  const [proofRevision, setProofRevision] = useState(0)
   const path = '/missions/' + encodeURIComponent(id ?? '')
-  const load = useCallback((signal: AbortSignal) => Promise.all([
-    request<Mission>(path, { signal }), request<Proof[]>(path + '/proofs', { signal }),
-  ]), [request, path])
+  const load = useCallback((signal: AbortSignal) => request<Mission>(path, { signal }), [request, path])
   const { state, retry } = useRemote(load)
 
   function done(message: string) { setNotice(message); retry() }
+  function proofAdded(message: string) {
+    setNotice(message)
+    setProofRevision(revision => revision + 1)
+  }
 
   return <>
     <Link className="back-link" to="/missions">← Retour à mes missions</Link>
     {notice && <p className="form-success page-notice" role="status">{notice}</p>}
     {state.pending ? <div className="panel"><Loading /></div> : 'error' in state ?
       <div className="panel"><ErrorState error={state.error} retry={retry} /></div> : (() => {
-        const [mission, proofs] = state.data
+        const mission = state.data
         return <>
           <div className="page-heading"><div><h1>{mission.reference}</h1><p>Détail de la mission</p></div><Badge status={mission.status} /></div>
           <div className="workflow-grid">
@@ -63,20 +67,21 @@ export function MissionPage() {
               </section>}
               {mission.status === 'EN_COURS' && <>
                 <section className="panel form-panel"><PanelHeading title="Preuve de réception" />
-                  <AsyncForm label="Enregistrer la preuve" submit={async data => {
+                  <AsyncForm key={proofRevision} label="Enregistrer la preuve" submit={async data => {
                     const name = value(data, 'recipient')
                     if (name.length < 2) throw new FormError('Le nom doit contenir au moins deux caractères.')
                     await post<Proof>(request, path + '/proofs', { type: 'RECIPIENT_NAME', recipient_name: name })
-                    done('Preuve enregistrée.')
+                    proofAdded('Preuve enregistrée.')
                   }}>
                     <label>Nom du réceptionnaire<input name="recipient" minLength={2} maxLength={150} required /></label>
                   </AsyncForm>
                 </section>
+                <ProofUpload key={path + ':' + proofRevision} path={path} completed={() => proofAdded('Fichier de preuve ajouté.')} />
                 <section className="panel form-panel"><PanelHeading title="Clôture" />
                   <AsyncForm label="Confirmer la livraison" submit={async () => {
                     await post<Mission>(request, path + '/complete')
                     done('Mission livrée.')
-                  }}><p className="field-note">Enregistrez la preuve de réception si elle est requise.</p></AsyncForm>
+                  }}><p className="field-note">Ajoutez le nom du réceptionnaire ou une signature avant de confirmer la livraison.</p></AsyncForm>
                   <AsyncForm label="Confirmer l’échec" submit={async data => {
                     const motif = value(data, 'motif')
                     if (motif.length < 3) throw new FormError('Saisissez un motif d’au moins trois caractères.')
@@ -87,10 +92,7 @@ export function MissionPage() {
               </>}
             </div>
           </div>
-          <section className="panel detail-secondary"><PanelHeading title="Preuves enregistrées" />
-            {proofs.length ? <ul className="resource-list">{proofs.map(item => <li key={item.id}><strong>{item.recipient_name || item.type}</strong><time dateTime={item.created_at}>{dateLabel(item.created_at)}</time></li>)}</ul> :
-              <Empty>Aucune preuve disponible.</Empty>}
-          </section>
+          <div className="detail-secondary"><ProofPanel key={path + ':' + proofRevision} path={path} /></div>
         </>
       })()}
   </>

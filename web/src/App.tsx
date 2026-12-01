@@ -1,4 +1,5 @@
 import { Construction } from 'lucide-react'
+import { lazy, Suspense } from 'react'
 import { Link, Navigate, Outlet, Route, Routes, useLocation } from 'react-router-dom'
 import { useAuth } from './auth/AuthProvider'
 import { AdminLayout } from './layout/AdminLayout'
@@ -12,9 +13,11 @@ import { ResourcesPage } from './pages/ResourcesPage'
 import { MissionPage, MissionsPage } from './pages/MissionsPage'
 import { LoginPage } from './pages/LoginPage'
 import { AuditPage } from './pages/AuditPage'
-import { MonitoringPage } from './pages/MonitoringPage'
+import { Loading } from './components/ui'
 import { NotificationsPage } from './pages/NotificationsPage'
 import { ReportsPage } from './pages/ReportsPage'
+
+const MonitoringPage = lazy(() => import('./pages/MonitoringPage').then(module => ({ default: module.MonitoringPage })))
 
 function Protected() {
   const { user, logout } = useAuth()
@@ -65,7 +68,7 @@ export function App() {
           <Route path="/clients/:id/adresses" element={<AddressesPage />} />
           <Route path="/chauffeurs" element={<ResourcesPage kind="drivers" />} />
           <Route path="/vehicules" element={<ResourcesPage kind="vehicles" />} />
-          <Route path="/suivi" element={<MonitoringPage />} />
+          <Route path="/suivi" element={<Suspense fallback={<Loading />}><MonitoringPage /></Suspense>} />
           <Route path="/rapports" element={<ReportsPage />} />
         </Route>
         <Route path="/notifications" element={<NotificationsPage />} />

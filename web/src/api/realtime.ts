@@ -29,6 +29,17 @@ export function isStale(entry: TimedPosition, staleAfter: number, now: number) {
   return !entry.position.is_recent || now - entry.measuredAt >= (staleAfter + 1) * 1_000
 }
 
+export function fleetSocketUrl(base: string, pageUrl: string): URL {
+  const origin = new URL(pageUrl).origin
+  const url = new URL(base, origin + '/')
+  if (!['http:', 'https:'].includes(url.protocol) || url.username || url.password || url.search || url.hash) {
+    throw new Error('Base API invalide pour le suivi en direct')
+  }
+  url.protocol = url.protocol === 'https:' ? 'wss:' : 'ws:'
+  url.pathname = url.pathname.replace(/\/+$/, '') + '/ws/fleet'
+  return url
+}
+
 function decode(raw: string): FleetEvent | undefined {
   try {
     const message = JSON.parse(raw)
@@ -48,6 +59,13 @@ export function connectFleet({ base, request, onState, onEvent }: {
   base: string; request: Transport
   onState: (state: ConnectionState) => void; onEvent: (event: FleetEvent) => void
 }) {
+  let endpoint: URL
+  try {
+    endpoint = fleetSocketUrl(base, window.location.href)
+  } catch {
+    onState('offline')
+    return () => {}
+  }
   const controller = new AbortController()
   let socket: WebSocket | undefined
   let retry: ReturnType<typeof setTimeout> | undefined
@@ -69,11 +87,11 @@ export function connectFleet({ base, request, onState, onEvent }: {
   async function open() {
     onState(attempts ? 'offline' : 'connecting')
     try {
-      const { ticket } = await request<{ ticket: string }>('/ws/ticket', { method: 'POST', signal: controller.signal })
+      const signal = AbortSignal.any([controller.signal, AbortSignal.timeout(12_000)])
+      const { ticket } = await request<{ ticket: string }>('/ws/ticket', { method: 'POST', signal })
       if (controller.signal.aborted) return
       if (!ticket) throw new Error('Ticket absent')
-      const url = new URL(base.replace(/\/$/, '') + '/ws/fleet', window.location.href)
-      url.protocol = url.protocol === 'https:' ? 'wss:' : 'ws:'
+      const url = new URL(endpoint)
       url.searchParams.set('ticket', ticket)
       const current = new WebSocket(url)
       socket = current

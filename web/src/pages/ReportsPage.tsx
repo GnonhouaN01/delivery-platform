@@ -3,6 +3,7 @@ import { useCallback, useEffect, useRef, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { errorMessage } from '../api/client'
 import { labels } from '../api/delivery'
+import { downloadBlob } from '../api/files'
 import type { ReportFormat, ReportRow } from '../api/supervision'
 import { statuses, type DashboardSummary, type Driver, type Page, type Vehicle } from '../api/types'
 import { catalog, pagePath } from '../api/workflow'
@@ -18,17 +19,7 @@ export async function saveReport(response: Response, format: ReportFormat) {
   }
   const serverName = /filename="([A-Za-z0-9_\-.]+)"/i.exec(response.headers.get('Content-Disposition') ?? '')?.[1]
   const filename = serverName?.endsWith('.' + format) ? serverName : 'livraisons.' + format
-  const url = URL.createObjectURL(await response.blob())
-  const link = document.createElement('a')
-  link.href = url
-  link.download = filename
-  try {
-    document.body.append(link)
-    link.click()
-  } finally {
-    link.remove()
-    setTimeout(() => URL.revokeObjectURL(url), 1_000)
-  }
+  downloadBlob(await response.blob(), filename)
 }
 
 export function ReportsPage() {

@@ -8,7 +8,10 @@ export interface Address { id: number; libelle: string; adresse: string; custome
 export interface Driver { id: number; user: { nom: string }; telephone: string; is_assignable: boolean }
 export interface Vehicle { id: number; immatriculation: string; marque: string; modele: string; capacity_kg: number; is_assignable: boolean }
 export interface History { id: number; old_status: DeliveryStatus | null; new_status: DeliveryStatus; motif: string | null; changed_by_id: number; changed_at: string }
-export interface Proof { id: number; type: string; recipient_name: string | null; has_file: boolean; created_at: string }
+export interface Proof {
+  id: number; delivery_id: number; type: 'RECIPIENT_NAME' | 'PHOTO' | 'SIGNATURE'; recipient_name: string | null
+  content_type: string | null; size_bytes: number | null; has_file: boolean; created_by_id: number; created_at: string
+}
 export interface Mission {
   id: number; reference: string; status: DeliveryStatus; date_souhaitee: string; consignes: string | null
   customer: { nom: string; telephone: string }; pickup_address: Address; destination_address: Address

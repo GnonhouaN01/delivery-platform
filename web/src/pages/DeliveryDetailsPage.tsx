@@ -3,10 +3,11 @@ import { useCallback, useState } from 'react'
 import { Link, useLocation, useParams } from 'react-router-dom'
 import { useAuth } from '../auth/AuthProvider'
 import { Badge, Empty, ErrorState, Loading, useRemote } from '../components/ui'
+import { ProofPanel } from '../components/Proofs'
 import { AsyncForm, FormError, PanelHeading, value } from '../components/workflow'
 import { action, assignableDrivers, assignableVehicles } from '../api/workflow'
 import { dateLabel, labels } from '../api/delivery'
-import type { Delivery, History, Proof } from '../api/types'
+import type { Delivery, History } from '../api/types'
 import { canEditDelivery } from './CreateDeliveryPage'
 
 export function DeliveryDetailsPage() {
@@ -15,14 +16,13 @@ export function DeliveryDetailsPage() {
   const location = useLocation()
   const [localNotice, setNotice] = useState('')
   const initialNotice = (location.state as { confirmation?: string } | null)?.confirmation
+  const path = '/deliveries/' + encodeURIComponent(id ?? '')
   const load = useCallback(async (signal: AbortSignal) => {
-    const path = '/deliveries/' + encodeURIComponent(id ?? '')
     return Promise.all([
       request<Delivery>(path, { signal }),
       request<History[]>(path + '/history', { signal }),
-      request<Proof[]>(path + '/proofs', { signal }),
     ])
-  }, [id, request])
+  }, [path, request])
   const { state, retry } = useRemote(load)
 
   function completed(message: string) {
@@ -35,7 +35,7 @@ export function DeliveryDetailsPage() {
     {(localNotice || initialNotice) && <p role="status" className="form-success page-notice">{localNotice || initialNotice}</p>}
     {state.pending ? <div className="panel"><Loading /></div> : 'error' in state ?
       <div className="panel"><ErrorState error={state.error} retry={retry} /></div> : (() => {
-        const [delivery, history, proofs] = state.data
+        const [delivery, history] = state.data
         return <>
           <div className="page-heading"><div><h1>{delivery.reference}</h1><p>Détails de la livraison</p></div>
             <div className="workflow-heading-actions"><Badge status={delivery.status} />
@@ -63,11 +63,7 @@ export function DeliveryDetailsPage() {
                 <div><Badge status={item.new_status} /><small>{item.old_status ? 'Depuis ' + labels[item.old_status].toLowerCase() : 'Statut initial'}{item.motif && ' · ' + item.motif}</small></div>
                 <time dateTime={item.changed_at}>{dateLabel(item.changed_at)}</time></li>)}</ol> : <Empty>Aucun changement de statut.</Empty>}
             </section>
-            <section className="panel"><PanelHeading title="Preuves de livraison" />
-              {proofs.length ? <ul className="resource-list">{proofs.map(item => <li key={item.id}><div>
-                <strong>{({ RECIPIENT_NAME: 'Nom du réceptionnaire', SIGNATURE: 'Signature', PHOTO: 'Photo' } as Record<string, string>)[item.type] ?? item.type}</strong>
-                <small>{item.recipient_name || dateLabel(item.created_at)}</small></div></li>)}</ul> : <Empty>Aucune preuve de livraison.</Empty>}
-            </section>
+            <ProofPanel key={path} path={path} />
           </div>
         </>
       })()}

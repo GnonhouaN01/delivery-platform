@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { connectFleet, isStale, timedPosition, type FleetEvent } from './realtime'
+import { connectFleet, fleetSocketUrl, isStale, timedPosition, type FleetEvent } from './realtime'
 import { ApiError } from './client'
 import type { FleetPosition } from './supervision'
 import type { Transport } from './types'
@@ -23,6 +23,13 @@ afterEach(() => {
 })
 
 describe('WebSocket de flotte', () => {
+  it('construit les URL ws et wss à partir de la base HTTP, même sur une route imbriquée', () => {
+    expect(fleetSocketUrl('/api/v1/', 'http://localhost:5173/missions/2').href).toBe('ws://localhost:5173/api/v1/ws/fleet')
+    expect(fleetSocketUrl('api/v1', 'https://example.invalid/suivi').href).toBe('wss://example.invalid/api/v1/ws/fleet')
+    expect(fleetSocketUrl('https://api.example.invalid/v1', 'https://example.invalid').href).toBe('wss://api.example.invalid/v1/ws/fleet')
+    expect(() => fleetSocketUrl('https://test:test@api.example.invalid/v1', 'https://example.invalid')).toThrow()
+  })
+
   it('utilise un nouveau ticket après coupure, reçoit le snapshot et arrête la reconnexion au démontage', async () => {
     vi.useFakeTimers()
     vi.stubGlobal('WebSocket', Socket)
@@ -65,6 +72,22 @@ describe('WebSocket de flotte', () => {
     expect(states).toEqual(['connecting', 'denied'])
     expect(request).toHaveBeenCalledTimes(1)
     expect(Socket.members).toHaveLength(0)
+    close()
+  })
+
+  it('cesse le direct après l’expiration de session lors de la demande d’un nouveau ticket', async () => {
+    vi.useFakeTimers()
+    vi.stubGlobal('WebSocket', Socket)
+    const request = vi.fn().mockResolvedValueOnce({ ticket: 'fixture' }).mockRejectedValueOnce(new ApiError(401, 'Expired'))
+    const states: string[] = []
+    const close = connectFleet({ base: '/api/v1', request: request as Transport, onState: state => states.push(state), onEvent: vi.fn() })
+    await vi.advanceTimersByTimeAsync(0)
+    Socket.members[0]!.emit({ type: 'snapshot', data: { stale_after_seconds: 60, items: [] } })
+    Socket.members[0]!.onclose?.({ code: 4000 })
+    await vi.advanceTimersByTimeAsync(60_000)
+    expect(states.at(-1)).toBe('denied')
+    expect(request).toHaveBeenCalledTimes(2)
+    expect(Socket.members).toHaveLength(1)
     close()
   })
 
