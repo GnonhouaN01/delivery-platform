@@ -29,6 +29,11 @@
     "react-native-screens": "~4.16.0",
     "react-native-svg": "15.12.1"
   },
+  "overrides": {
+    "@expo/metro-config": {
+      "postcss": "8.5.23"
+    }
+  },
   "devDependencies": {
     "@types/node": "^24",
     "@types/react": "~19.1.0",
