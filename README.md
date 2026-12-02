@@ -1,5 +1,10 @@
 # Baby Delivery
 
+[![Backend CI](https://github.com/GnonhouaN01/delivery-platform/actions/workflows/backend-ci.yml/badge.svg?branch=main)](https://github.com/GnonhouaN01/delivery-platform/actions/workflows/backend-ci.yml)
+[![Web CI](https://github.com/GnonhouaN01/delivery-platform/actions/workflows/web-ci.yml/badge.svg?branch=main)](https://github.com/GnonhouaN01/delivery-platform/actions/workflows/web-ci.yml)
+[![Mobile CI](https://github.com/GnonhouaN01/delivery-platform/actions/workflows/mobile-ci.yml/badge.svg?branch=main)](https://github.com/GnonhouaN01/delivery-platform/actions/workflows/mobile-ci.yml)
+[![Sécurité des dépendances](https://github.com/GnonhouaN01/delivery-platform/actions/workflows/security.yml/badge.svg?branch=main)](https://github.com/GnonhouaN01/delivery-platform/actions/workflows/security.yml)
+
 Baby Delivery centralise la planification, l’affectation, l’exécution et le suivi des livraisons. Le personnel organise les opérations depuis le web. Les chauffeurs exécutent leurs missions depuis Android. Les deux interfaces utilisent la même API FastAPI, versionnée sous `/api/v1`.
 
 ## Fonctionnalités
@@ -106,6 +111,19 @@ Les variables `VITE_*` et `EXPO_PUBLIC_*` sont publiques. Les secrets et les ide
 | Android | `npm test`, `npm run typecheck`, `npm run config`, `npx expo install --check`, `npm run export:android` |
 
 Les droits sont vérifiés par l’API. Les chauffeurs accèdent à leurs missions et déclenchent le GPS au premier plan. Les preuves sont servies par des routes privées. Le journal d’audit utilise des rôles PostgreSQL séparés. **`fleet_test` est réservé à la recette** et les fixtures peuvent y reconstruire les tables.
+
+## Intégration continue
+
+GitHub Actions exécute les quatre workflows sur chaque pull request. Sur un push vers `main`, chaque workflow est déclenché par les modifications qui le concernent. La CI utilise Python 3.14 et uv 0.12.8 pour le backend, et Node.js 24 pour le web et Android.
+
+| Workflow | Commandes équivalentes en local |
+| --- | --- |
+| [Backend](.github/workflows/backend-ci.yml) | Depuis `backend/`, `uv sync --locked`, puis `uv run --locked alembic upgrade head` et `uv run --locked alembic check` sur une [base de migrations dédiée](backend/README.md#bases-et-environnements). Exécuter ensuite `uv run --locked pytest -q -ra --tb=short -p no:cacheprovider tests` sur [`fleet_test` avec le garde-fou](backend/README.md#lancer-pytest). La CI crée ces deux bases dans un service PostGIS éphémère. |
+| [Web](.github/workflows/web-ci.yml) | Depuis `web/`, `npm ci --no-audit`, `npm test`, `npm run typecheck` et `npm run build`. |
+| [Mobile](.github/workflows/mobile-ci.yml) | Depuis `mobile/`, `npm ci --no-audit`, `npm test`, `npm run typecheck`, `npm run config`, `npx --no-install expo install --check` et `npm run export:android` avec une `EXPO_PUBLIC_API_URL` HTTPS. |
+| [Sécurité](.github/workflows/security.yml) | Depuis `web/` puis `mobile/`, `npm ci --ignore-scripts --no-audit` et `node ../.github/scripts/npm-audit.mjs`. L’audit compare l’arbre complet à l’arbre sans dépendances de développement. |
+
+Les avis npm figurent dans le résumé de chaque exécution. Ils sont informatifs, toutes sévérités confondues. Une erreur de registre ou un rapport invalide fait échouer le job. Avec Expo, l’arbre npm de production peut encore contenir de l’outillage de compilation. L’export Android valide le bundle Metro et Hermes. La compilation et la signature d’un APK, les essais sur appareil et la mise en service se vérifient séparément selon la [checklist de déploiement](docs/DEPLOYMENT.md).
 
 ## État et limites
 

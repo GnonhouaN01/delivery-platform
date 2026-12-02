@@ -1,0 +1,85 @@
+name: Backend CI
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+    paths:
+      - 'backend/**'
+      - '.github/workflows/backend-ci.yml'
+      - '.github/scripts/prepare-backend-db.sh'
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  backend:
+    name: Backend / Alembic and pytest
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    defaults:
+      run:
+        shell: bash
+        working-directory: backend
+    services:
+      postgis:
+        image: postgis/postgis:16-3.5
+        env:
+          # The entrypoint reads a fresh kernel-generated password at startup.
+          POSTGRES_PASSWORD_FILE: /proc/sys/kernel/random/uuid
+          POSTGRES_HOST_AUTH_METHOD: scram-sha-256
+        ports:
+          - '127.0.0.1:55432:5432'
+        options: >-
+          --tmpfs /var/lib/postgresql/data:rw,size=1g
+          --health-cmd "pg_isready -h 127.0.0.1 -U postgres -d postgres"
+          --health-interval 5s
+          --health-timeout 3s
+          --health-retries 20
+
+    steps:
+      - uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6.0.2
+        with:
+          persist-credentials: false
+      - uses: astral-sh/setup-uv@1c37ad07a6a961277cf70c0d37d6f313000f5884 # v10.3.0
+        with:
+          version: '0.12.8'
+          python-version: '3.14'
+          enable-cache: true
+          cache-dependency-glob: backend/uv.lock
+      - name: Install locked dependencies
+        run: |
+          uv python install 3.14
+          uv sync --locked --no-python-downloads
+      - name: Provision the verified PostGIS service
+        env:
+          POSTGIS_SERVICE_ID: ${{ job.services.postgis.id }}
+        run: |
+          [[ "$(docker port "$POSTGIS_SERVICE_ID" 5432/tcp)" == '127.0.0.1:55432' ]]
+          bash ../.github/scripts/prepare-backend-db.sh
+      - name: Migrate the separate database and check model parity
+        env:
+          PGOPTIONS: '-c role=fleet_owner'
+        run: |
+          export DATABASE_URL="$CI_MIGRATION_DATABASE_URL"
+          uv run --locked --no-sync python - <<'PY'
+          import os
+          from sqlalchemy import create_engine
+
+          with create_engine(os.environ["DATABASE_URL"], connect_args={"connect_timeout": 5}).connect() as conn:
+              identity = conn.exec_driver_sql(
+                  "SELECT current_database(), session_user, current_user, inet_server_port()"
+              ).one()
+              if tuple(identity) != ("fleet_migration_ci", "fleet_migrator", "fleet_owner", 5432):
+                  raise SystemExit("Unexpected Alembic database identity")
+          PY
+          uv run --locked --no-sync alembic upgrade head
+          uv run --locked --no-sync alembic check
+      - name: Run pytest with the PostgreSQL identity guard
+        run: |
+          unset CI_MIGRATION_DATABASE_URL PGOPTIONS
+          uv run --locked --no-sync pytest -q -ra --tb=short -p no:cacheprovider tests
