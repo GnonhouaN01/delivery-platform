@@ -1,48 +1,114 @@
-# Delivery & Fleet Management Platform
+# Baby Delivery
 
-A centralized platform to plan, assign, track and control deliveries and fleet
-usage, from the office as well as from the field.
+Baby Delivery centralise la planification, l’affectation, l’exécution et le suivi des livraisons. Le personnel organise les opérations depuis le web. Les chauffeurs exécutent leurs missions depuis Android. Les deux interfaces utilisent la même API FastAPI, versionnée sous `/api/v1`.
 
-## Overview
+## Fonctionnalités
 
-The platform is made of three components sharing a single versioned API (`/api/v1`):
+- Clients et adresses, chauffeurs et véhicules, création et affectation des livraisons.
+- Parcours chauffeur avec changement de statut, confirmation de livraison ou déclaration d’échec avec motif.
+- Preuves privées avec nom du réceptionnaire, photo et signature, consultables selon les droits.
+- Suivi GPS au premier plan pendant une mission en cours et suivi web de la flotte par WebSocket.
+- Tableau de bord, notifications internes, rapports, exports CSV/PDF et journal d’audit réservé aux administrateurs.
 
-- **Backend API**: FastAPI (Python), business rules, authentication, WebSockets
-- **Web app**: React.js, for administrators and dispatchers
-- **Mobile app**: React Native, for drivers on the road
+## Aperçu des applications
 
-## Key features
+Captures prises dans les applications avec des données fictives. La position et la scène de la caméra Android proviennent de l’émulateur.
 
-- Authentication and role-based access control (admin, dispatcher, driver)
-- Driver and vehicle management with availability tracking
-- Customer and address management
-- Delivery lifecycle enforced server-side (pending → assigned → in progress → delivered / failed / cancelled)
-- Driver and vehicle assignment with conflict prevention
-- Proof of delivery (photo, signature, comment)
-- GPS tracking with timestamps and accuracy, only during active missions
-- Real-time fleet map via WebSocket
-- Notifications (internal + Firebase Cloud Messaging push)
-- Dashboard, reports and audit log
+### Web — espace de gestion
 
-## Tech stack
+| Connexion | Tableau de bord |
+| --- | --- |
+| ![Écran de connexion web](docs/screenshots/web-connexion.webp) | ![Tableau de bord des livraisons](docs/screenshots/web-tableau-de-bord.webp) |
 
-| Layer      | Technologies                                  |
-|------------|-----------------------------------------------|
-| Backend    | FastAPI, Pydantic, SQLAlchemy, Alembic        |
-| Database   | PostgreSQL, PostGIS                           |
-| Web        | React.js, TypeScript                          |
-| Mobile     | React Native, TypeScript                      |
-| Tooling    | uv, pytest, Docker Compose                    |
+| Livraisons | Détail et preuves |
+| --- | --- |
+| ![Liste et filtres des livraisons](docs/screenshots/web-livraisons.webp) | ![Détail d’une livraison et preuves](docs/screenshots/web-detail.webp) |
 
-## Project status
+| Suivi GPS | Rapports |
+| --- | --- |
+| ![Suivi GPS d’une mission](docs/screenshots/web-suivi.webp) | ![Rapports de livraison et exports](docs/screenshots/web-rapports.webp) |
 
-🚧 Under active development. The backend is built use case by use case
-(vertical slices: model → migration → schemas → service → endpoint → tests).
+### Android — espace chauffeur
 
-## Roadmap
+| Connexion | Mes missions | Mission active | Preuve de livraison |
+| --- | --- | --- | --- |
+| ![Connexion chauffeur](docs/screenshots/android-connexion.webp) | ![Liste des missions du chauffeur](docs/screenshots/android-missions.webp) | ![Trajet et suivi d’une mission active](docs/screenshots/android-mission-active.webp) | ![Aperçu d’une preuve de livraison](docs/screenshots/android-preuve.webp) |
 
-- [x] UC-00: Backend foundation (config, DB, migrations, first test)
-- [ ] UC-01 → UC-08: Auth, RBAC, drivers, vehicles, customers, deliveries, assignment, mission execution
-- [ ] UC-09 → UC-14: Proofs, GPS, real-time tracking, notifications, dashboard, audit log
-- [ ] Web application (React)
-- [ ] Mobile application (React Native)
+## Monorepo
+
+| Dossier | Rôle | Technologies |
+| --- | --- | --- |
+| [`backend/`](backend/README.md) | API, règles métier, migrations et tests | Python 3.14, uv, FastAPI, SQLAlchemy, Alembic, PostgreSQL 16 et PostGIS |
+| [`web/`](web/README.md) | Espace de gestion | React, TypeScript, Vite, Leaflet |
+| [`mobile/`](mobile/README.md) | Application chauffeur Android | Expo SDK 54, React Native, TypeScript, React Navigation |
+| [`docs/`](docs/PROGRESS.md) | Référentiels, suivi et exploitation | Markdown et PDF |
+
+## Démarrage local
+
+Installer **Python 3.14**, **uv**, **Node.js 22.12+ ou 24** et **npm**. Préparer PostgreSQL 16 avec PostGIS. Pour Android, installer Android Studio, le SDK Android, le NDK et le JDK demandés par Gradle.
+
+### Backend
+
+Depuis `backend/`, préparer l’environnement et la configuration à partir de [`.env.example`](backend/.env.example). Le provisionnement des rôles et des privilèges du journal d’audit précède la migration. Suivre le [guide PostgreSQL et Alembic](backend/README.md#rôles-postgresql-et-migration-du-journal), qui distingue le compte de migration du rôle d’exécution et documente le garde-fou de test.
+
+```sh
+uv sync --locked
+uv run --locked alembic upgrade head
+uv run --locked alembic check
+```
+
+Exécuter Alembic avec l’identité de migration. Une fois les droits d’exécution accordés, utiliser la configuration API pour le serveur local. Le [script de création d’administrateur](backend/scripts/create_admin.py) permet d’initialiser un compte sur l’environnement autorisé.
+
+```sh
+uv run --locked uvicorn app.main:app --host 127.0.0.1 --port 8000
+```
+
+La documentation interactive est accessible localement à `http://127.0.0.1:8000/docs`. La santé de l’API est exposée sous `/api/v1/health`.
+
+### Web
+
+Depuis `web/` :
+
+```sh
+npm ci
+npm run dev -- --host 127.0.0.1 --port 5173 --strictPort
+```
+
+Ouvrir `http://127.0.0.1:5173/`. Vite transmet l’API et le WebSocket à FastAPI. L’écran de connexion propose aussi une démonstration web autonome.
+
+### Android
+
+Depuis `mobile/` :
+
+```sh
+npm ci
+npm run android
+```
+
+L’émulateur Android Studio utilise `http://10.0.2.2:8000/api/v1` en développement. Configurer une URL HTTPS accessible depuis le téléphone pour un appareil physique. Le [guide mobile](mobile/README.md) décrit les permissions ainsi que le chemin court à utiliser si Ninja atteint la limite Windows.
+
+## Configuration
+
+| Application | Variables principales |
+| --- | --- |
+| [Backend](backend/.env.example) | `ENVIRONMENT`, `DATABASE_URL`, `SECRET_KEY`, `WEBSOCKET_ALLOWED_ORIGINS` et `STORAGE_DIR`. Les valeurs et les chemins privés sont injectés localement. |
+| [Web](web/.env.example) | `VITE_API_BASE_URL` et `API_PROXY_TARGET`. Le fond cartographique est optionnel et sa configuration comprend l’attribution du fournisseur. |
+| [Android](mobile/.env.example) | `EXPO_PUBLIC_API_URL`. Cette valeur est intégrée au bundle. |
+
+Les variables `VITE_*` et `EXPO_PUBLIC_*` sont publiques. Les secrets et les identifiants PostgreSQL se configurent côté serveur.
+
+## Tests et sécurité
+
+| Composant | Commandes depuis le dossier correspondant |
+| --- | --- |
+| Backend | `uv run --locked pytest -q -ra --tb=short -p no:cacheprovider tests`, après [configuration du garde-fou PostgreSQL](backend/README.md#lancer-pytest) |
+| Web | `npm test`, `npm run typecheck`, `npm run build` |
+| Android | `npm test`, `npm run typecheck`, `npm run config`, `npx expo install --check`, `npm run export:android` |
+
+Les droits sont vérifiés par l’API. Les chauffeurs accèdent à leurs missions et déclenchent le GPS au premier plan. Les preuves sont servies par des routes privées. Le journal d’audit utilise des rôles PostgreSQL séparés. **`fleet_test` est réservé à la recette** et les fixtures peuvent y reconstruire les tables.
+
+## État et limites
+
+Le backend, le web et Android ont été intégrés dans un environnement local de recette. Les résultats détaillés et les limites de sécurité des dépendances sont disponibles dans le [suivi du projet](docs/PROGRESS.md) et le [bilan des dépendances mobiles](docs/mobile-security.md). La distribution Android signée, le téléphone physique et la configuration du site cible font partie de la [checklist de déploiement](docs/DEPLOYMENT.md).
+
+[Maquettes Figma Baby Delivery](https://www.figma.com/design/dIVd4fX9TsZPWWVYji3Efd)
