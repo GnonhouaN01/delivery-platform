@@ -180,7 +180,7 @@ test('récupère les missions et applique démarrage, preuve, fichier multipart 
       const kind = String(data.get('type'))
       fileForms.push(kind)
       assert.ok(data.get('file') instanceof Blob)
-      return Response.json({ id: 8, type: kind })
+      return Response.json({ id: 8, type: kind }, { status: 201 })
     }
     if (url.endsWith('/proofs') && init.method === 'POST') {
       assert.deepEqual(JSON.parse(init.body as string), { type: 'RECIPIENT_NAME', recipient_name: 'Camille QA' })
@@ -195,14 +195,78 @@ test('récupère les missions et applique démarrage, preuve, fichier multipart 
   assert.deepEqual(missionActions((await f.api.mission(42)).status), { start: true, active: false })
   assert.equal((await f.api.transition(42, 'start')).status, 'EN_COURS')
   await f.api.saveRecipient(42, 'Camille QA')
-  await f.api.upload(42, { type: 'PHOTO', mime: 'image/jpeg', uri: 'file:///camera.jpg' })
-  await f.api.upload(42, { type: 'SIGNATURE', mime: 'image/png', uri: 'file:///sign.png' })
+  assert.deepEqual(await f.api.upload(42, { type: 'PHOTO', mime: 'image/jpeg', uri: 'file:///camera.jpg' }),
+    { status: 'confirmed', proof: { id: 8, type: 'PHOTO' } })
+  assert.deepEqual(await f.api.upload(42, { type: 'SIGNATURE', mime: 'image/png', uri: 'file:///sign.png' }),
+    { status: 'confirmed', proof: { id: 8, type: 'SIGNATURE' } })
   assert.equal((await f.api.transition(42, 'complete')).status, 'LIVREE')
   assert.equal((await f.api.transition(43, 'fail', 'Client absent')).status, 'ECHEC')
   assert.deepEqual(fileForms, ['PHOTO', 'SIGNATURE'])
   assert.deepEqual(paths, ['/missions?limit=20&offset=20', '/missions/42', '/missions/42/start',
     '/missions/42/proofs', '/missions/42/proofs/upload', '/missions/42/proofs/upload',
     '/missions/42/complete', '/missions/43/fail'])
+})
+
+const photo = { type: 'PHOTO', mime: 'image/jpeg', uri: 'file:///camera.jpg' } as const
+
+test('une réponse de preuve perdue déclenche uniquement la lecture des preuves', async () => {
+  for (const interrupted of [
+    () => { throw new TypeError('Network request failed') },
+    () => new Response('{"id":', { status: 201 }),
+  ]) {
+    const paths: string[] = []
+    const saved = [{ id: 1, type: 'PHOTO' }]
+    const f = fixture((path, init) => {
+      if (path === '/auth/login') return Response.json(tokens('a1', 'r1'))
+      if (path === '/auth/me') return Response.json(profile)
+      paths.push((init.method ?? 'GET') + ' ' + path)
+      if (path.endsWith('/upload')) return interrupted()
+      return Response.json(saved)
+    })
+    await f.api.login(profile.email, 'fixture-password')
+    assert.deepEqual(await f.api.upload(42, photo), { status: 'uncertain', proofs: saved })
+    assert.deepEqual(paths, ['POST /missions/42/proofs/upload', 'GET /missions/42/proofs'])
+  }
+})
+
+test('conserve le refus métier et indique un résultat incertain si la vérification échoue', async () => {
+  const paths: string[] = []
+  let status = 409
+  const f = fixture(path => {
+    if (path === '/auth/login') return Response.json(tokens('a1', 'r1'))
+    if (path === '/auth/me') return Response.json(profile)
+    paths.push(path)
+    return forbidden(path.endsWith('/upload') ? status : 503)
+  })
+  await f.api.login(profile.email, 'fixture-password')
+  await assert.rejects(f.api.upload(42, photo), (error: ApiError) => error.status === 409)
+  assert.deepEqual(paths, ['/missions/42/proofs/upload'])
+  status = 504
+  assert.deepEqual(await f.api.upload(42, photo), { status: 'uncertain', proofs: null })
+  assert.deepEqual(paths.slice(1), ['/missions/42/proofs/upload', '/missions/42/proofs'])
+})
+
+test('partage la rotation entre un envoi refusé faute de session et une lecture', async () => {
+  let rotations = 0
+  const uploads: string[] = []
+  const f = fixture(async (path, init) => {
+    if (path === '/auth/login') return Response.json(tokens('a1', 'r1'))
+    if (path === '/auth/me') return Response.json(profile)
+    if (path === '/auth/refresh') {
+      rotations++
+      await tick()
+      return Response.json(tokens('a2', 'r2'))
+    }
+    const auth = new Headers(init.headers).get('Authorization')!
+    if (path.endsWith('/upload')) uploads.push(auth)
+    if (auth === 'Bearer a1') return forbidden(401)
+    return path.endsWith('/upload') ? Response.json({ id: 1 }, { status: 201 }) : Response.json([])
+  })
+  await f.api.login(profile.email, 'fixture-password')
+  const [upload] = await Promise.all([f.api.upload(42, photo), f.api.proofs(42)])
+  assert.equal(upload.status, 'confirmed')
+  assert.equal(rotations, 1)
+  assert.deepEqual(uploads, ['Bearer a1', 'Bearer a2'])
 })
 
 test('respecte la preuve nécessaire à la clôture et les formats d’image distincts', () => {

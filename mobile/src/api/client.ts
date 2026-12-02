@@ -27,6 +27,9 @@ interface Vault {
 }
 
 interface Session { tokens: Tokens; rotation?: Promise<Tokens> }
+
+type ProofUploadResult = { status: 'confirmed'; proof: Proof } | { status: 'uncertain'; proofs: Proof[] | null }
+
 const json = (body: object): RequestInit => ({
   method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body),
 })
@@ -193,8 +196,19 @@ export class DriverApi {
     return this.request<Proof>('/missions/' + id + '/proofs', json({ type: 'RECIPIENT_NAME', recipient_name }))
   }
 
-  upload(id: number, file: ProofFile) {
-    return this.request<Proof>('/missions/' + id + '/proofs/upload', { method: 'POST', body: this.multipart(file) })
+  async upload(id: number, file: ProofFile): Promise<ProofUploadResult> {
+    const session = this.session
+    const body = this.multipart(file)
+    try {
+      const proof = await this.request<Proof>('/missions/' + id + '/proofs/upload', { method: 'POST', body })
+      return { status: 'confirmed', proof }
+    } catch (error) {
+      if (this.session !== session) throw new ApiError(401)
+      if (error instanceof ApiError && error.status < 500 && error.status !== 408) throw error
+      // L’écriture peut avoir abouti avant la perte de la réponse. Seule la lecture est rejouée.
+      const proofs = await this.proofs(id).catch(() => null)
+      return { status: 'uncertain', proofs }
+    }
   }
 
   sendLocations(points: LocationPoint[], signal?: AbortSignal) {

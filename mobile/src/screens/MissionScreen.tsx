@@ -57,7 +57,7 @@ export function MissionScreen({ route }: NativeStackScreenProps<DriverRoutes, 'M
 
   const gps = useMissionLocation(api, id, active && focused, load)
 
-  async function perform(action: () => Promise<void>, message: string) {
+  async function perform(action: () => Promise<void>, message?: string) {
     if (working.current || loading) return false
     working.current = true
     setBusy(true)
@@ -66,7 +66,7 @@ export function MissionScreen({ route }: NativeStackScreenProps<DriverRoutes, 'M
     Keyboard.dismiss()
     try {
       await action()
-      setNotice(message)
+      if (message) setNotice(message)
       return true
     } catch (cause) {
       setError(errorMessage(cause))
@@ -98,8 +98,16 @@ export function MissionScreen({ route }: NativeStackScreenProps<DriverRoutes, 'M
   }
 
   const upload = (file: ProofFile) => perform(async () => {
-    registerProof(await api.upload(id, file))
-  }, 'Fichier de preuve transmis.')
+    const result = await api.upload(id, file)
+    if (result.status === 'confirmed') {
+      registerProof(result.proof)
+      setNotice('Fichier de preuve transmis.')
+      return
+    }
+    setError('Envoi non confirmé. Vérifiez les preuves enregistrées avant tout nouvel envoi.')
+    if (result.proofs) setProofs(result.proofs)
+    else setProofError('Impossible de vérifier les preuves. Rechargez-les avant d’ajouter un fichier.')
+  })
 
   return <ScrollView ref={scroll} style={styles.screen} contentContainerStyle={styles.content}
     keyboardShouldPersistTaps="handled" scrollEnabled={!drawing}
@@ -139,7 +147,7 @@ export function MissionScreen({ route }: NativeStackScreenProps<DriverRoutes, 'M
               void perform(async () => { registerProof(await api.saveRecipient(id, name)); setRecipient('') }, 'Réceptionnaire enregistré.')
             }} />
           </Card>
-          <ProofEditor submit={upload} setDrawing={setDrawing} disabled={busy || loading} />
+          <ProofEditor submit={upload} setDrawing={setDrawing} disabled={busy || loading || !!proofError} />
         </>}
         <Card>
           <Text accessibilityRole="header" style={styles.heading}>Preuves enregistrées</Text>
